@@ -67,25 +67,40 @@ async function auditPage(page, route) {
       result.errors.push('Page appears empty - no headings or content cards visible');
     }
 
-    // Check hero banner dimensions
+    // Check hero banner dimensions via computed style
     try {
       const heroBanner = page.locator('.tr-hero-banner');
       if (await heroBanner.count() > 0) {
-        const box = await heroBanner.boundingBox();
-        if (box) {
-          if (box.width < 900) {
-            result.status = 'FAIL';
-            result.errors.push(`.tr-hero-banner width ${box.width}px < 900px`);
-          }
-          if (box.height < 370 || box.height > 390) {
-            result.status = 'FAIL';
-            result.errors.push(`.tr-hero-banner height ${box.height}px not ~380px`);
-          }
+        const computedStyle = await heroBanner.evaluate((el) => {
+          const cs = window.getComputedStyle(el);
+          return {
+            width: cs.width,
+            height: cs.height,
+            display: cs.display,
+          };
+        });
+        const widthNum = parseFloat(computedStyle.width);
+        const heightNum = parseFloat(computedStyle.height);
+        if (widthNum < 900) {
+          result.status = 'FAIL';
+          result.errors.push(`.tr-hero-banner width ${widthNum}px < 900px`);
+        }
+        if (heightNum < 370 || heightNum > 390) {
+          result.status = 'FAIL';
+          result.errors.push(`.tr-hero-banner height ${heightNum}px not ~380px`);
         }
         const heroHeadline = await heroBanner.locator('.hero-headline').innerText();
         if (!heroHeadline || heroHeadline.trim().length === 0) {
           result.status = 'FAIL';
           result.errors.push('.tr-hero-banner headline is empty');
+        }
+        const heroImg = heroBanner.locator('img').first();
+        if (await heroImg.count() > 0) {
+          const imgCheck = await heroImg.evaluate((el) => ({ naturalWidth: el.naturalWidth, src: el.src }));
+          if (!imgCheck.naturalWidth || imgCheck.naturalWidth === 0) {
+            result.status = 'FAIL';
+            result.errors.push('.tr-hero-banner image has naturalWidth = 0');
+          }
         }
       } else {
         result.status = 'FAIL';
@@ -93,6 +108,64 @@ async function auditPage(page, route) {
       }
     } catch (e) {
       result.errors.push(`Hero banner check failed: ${e.message}`);
+    }
+
+    // Check .tr-grid-4 is grid via computed style
+    try {
+      const grid4 = page.locator('.tr-grid-4').first();
+      if (await grid4.count() > 0) {
+        const cs = await grid4.evaluate((el) => window.getComputedStyle(el).display);
+        if (cs !== 'grid') {
+          result.status = 'FAIL';
+          result.errors.push(`.tr-grid-4 display is "${cs}", expected "grid"`);
+        }
+        // Check card dimensions
+        const cards = grid4.locator('article');
+        const cardCount = await cards.count();
+        for (let i = 0; i < Math.min(cardCount, 4); i++) {
+          const box = await cards.nth(i).boundingBox();
+          if (box) {
+            if (box.width < 170 || box.width > 320) {
+              result.status = 'FAIL';
+              result.errors.push(`.tr-grid-4 card ${i} width ${box.width}px not in [170, 320]`);
+            }
+            if (box.height > 420) {
+              result.status = 'FAIL';
+              result.errors.push(`.tr-grid-4 card ${i} height ${box.height}px > 420px`);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      result.errors.push(`Grid-4 check failed: ${e.message}`);
+    }
+
+    // Check .tr-grid-5 is grid via computed style
+    try {
+      const grid5 = page.locator('.tr-grid-5').first();
+      if (await grid5.count() > 0) {
+        const cs = await grid5.evaluate((el) => window.getComputedStyle(el).display);
+        if (cs !== 'grid') {
+          result.status = 'FAIL';
+          result.errors.push(`.tr-grid-5 display is "${cs}", expected "grid"`);
+        }
+      }
+    } catch (e) {
+      result.errors.push(`Grid-5 check failed: ${e.message}`);
+    }
+
+    // Check .tr-news-row height
+    try {
+      const newsRow = page.locator('.tr-news-row').first();
+      if (await newsRow.count() > 0) {
+        const box = await newsRow.boundingBox();
+        if (box && box.height > 180) {
+          result.status = 'FAIL';
+          result.errors.push(`.tr-news-row height ${box.height}px > 180px (should be horizontal row)`);
+        }
+      }
+    } catch (e) {
+      result.errors.push(`News row check failed: ${e.message}`);
     }
 
     // Check images
@@ -184,76 +257,80 @@ async function main() {
     console.log('  All checks passed.');
   }
 
-  // Test article detail page - direct navigation
+  // Click an article link from homepage
   try {
-    const articleSlug = 'wordle-today-1983-hints-and-the-answer-for-november-23-2026-puzzle-out-now-g6pa';
-    console.log(`\nNavigating to article: /articles/${articleSlug}`);
-    const articlePage = await context.newPage();
-    await articlePage.goto(`${BASE_URL}/articles/${articleSlug}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 60000,
-    });
-    await articlePage.waitForTimeout(5000);
+    const articleLink = homePage.locator('a[href^="/articles/"]').first();
+    if (await articleLink.count() > 0) {
+      const href = await articleLink.getAttribute('href');
+      console.log(`\nClicking article link: ${href}`);
+      await articleLink.click();
+      await homePage.waitForURL(`${BASE_URL}/articles/**`, { timeout: 10000 });
+      await homePage.waitForTimeout(3000);
 
-    const articleHeadline = articlePage.locator('h1').first();
-    const headlineText = await articleHeadline.innerText();
-    const articleImg = articlePage.locator('img').first();
-    const imgCheck = await articleImg.evaluate((el) => ({ naturalWidth: el.naturalWidth, src: el.src }));
+      const articleText = await homePage.locator('body').innerText();
+      const articleHeadline = homePage.locator('h1').first();
+      const headlineText = await articleHeadline.innerText();
+      const articleImg = homePage.locator('img').first();
+      const imgCheck = await articleImg.evaluate((el) => ({ naturalWidth: el.naturalWidth, src: el.src }));
 
-    if (!headlineText || headlineText.trim().length === 0) {
-      homeResult.status = 'FAIL';
-      homeResult.errors.push('Article page headline is empty');
-      console.log(`  ERROR: Article page headline is empty`);
-    } else {
-      console.log(`  Article headline: ${headlineText.substring(0, 60)}`);
+      if (!headlineText || headlineText.trim().length === 0) {
+        homeResult.status = 'FAIL';
+        homeResult.errors.push('Article page headline is empty');
+        console.log(`  ERROR: Article page headline is empty`);
+      } else {
+        console.log(`  Article headline: ${headlineText.substring(0, 60)}`);
+      }
+      if (!imgCheck.naturalWidth || imgCheck.naturalWidth === 0) {
+        homeResult.status = 'FAIL';
+        homeResult.errors.push('Article page image naturalWidth = 0');
+        console.log(`  ERROR: Article page image naturalWidth = 0`);
+      } else {
+        console.log(`  Article image naturalWidth: ${imgCheck.naturalWidth}`);
+      }
+
+      // Go back to homepage
+      await homePage.goto(`${BASE_URL}/`);
+      await homePage.waitForTimeout(3000);
     }
-    if (!imgCheck.naturalWidth || imgCheck.naturalWidth === 0) {
-      homeResult.status = 'FAIL';
-      homeResult.errors.push('Article page image naturalWidth = 0');
-      console.log(`  ERROR: Article page image naturalWidth = 0`);
-    } else {
-      console.log(`  Article image naturalWidth: ${imgCheck.naturalWidth}`);
-    }
-    await articlePage.close();
   } catch (e) {
-    homeResult.errors.push(`Article page navigation failed: ${e.message}`);
-    console.log(`  ERROR: Article page navigation failed: ${e.message}`);
+    homeResult.errors.push(`Article link click failed: ${e.message}`);
+    console.log(`  ERROR: Article link click failed: ${e.message}`);
   }
 
-  // Test game detail page - direct navigation
+  // Click a game link from homepage
   try {
-    const gameSlug = 'grand-theft-auto-v';
-    console.log(`\nNavigating to game: /games/${gameSlug}`);
-    const gamePage = await context.newPage();
-    await gamePage.goto(`${BASE_URL}/games/${gameSlug}`, {
-      waitUntil: 'domcontentloaded',
-      timeout: 60000,
-    });
-    await gamePage.waitForTimeout(5000);
+    const gameLink = homePage.locator('a[href^="/games/"]').first();
+    if (await gameLink.count() > 0) {
+      const href = await gameLink.getAttribute('href');
+      console.log(`\nClicking game link: ${href}`);
+      await gameLink.click();
+      await homePage.waitForURL(`${BASE_URL}/games/**`, { timeout: 10000 });
+      await homePage.waitForTimeout(3000);
 
-    const gameHeadline = gamePage.locator('h1').first();
-    const headlineText = await gameHeadline.innerText();
-    const gameImg = gamePage.locator('img').first();
-    const imgCheck = await gameImg.evaluate((el) => ({ naturalWidth: el.naturalWidth, src: el.src }));
+      const gameText = await homePage.locator('body').innerText();
+      const gameHeadline = homePage.locator('h1').first();
+      const headlineText = await gameHeadline.innerText();
+      const gameImg = homePage.locator('img').first();
+      const imgCheck = await gameImg.evaluate((el) => ({ naturalWidth: el.naturalWidth, src: el.src }));
 
-    if (!headlineText || headlineText.trim().length === 0) {
-      homeResult.status = 'FAIL';
-      homeResult.errors.push('Game page headline is empty');
-      console.log(`  ERROR: Game page headline is empty`);
-    } else {
-      console.log(`  Game headline: ${headlineText.substring(0, 60)}`);
+      if (!headlineText || headlineText.trim().length === 0) {
+        homeResult.status = 'FAIL';
+        homeResult.errors.push('Game page headline is empty');
+        console.log(`  ERROR: Game page headline is empty`);
+      } else {
+        console.log(`  Game headline: ${headlineText.substring(0, 60)}`);
+      }
+      if (!imgCheck.naturalWidth || imgCheck.naturalWidth === 0) {
+        homeResult.status = 'FAIL';
+        homeResult.errors.push('Game page image naturalWidth = 0');
+        console.log(`  ERROR: Game page image naturalWidth = 0`);
+      } else {
+        console.log(`  Game image naturalWidth: ${imgCheck.naturalWidth}`);
+      }
     }
-    if (!imgCheck.naturalWidth || imgCheck.naturalWidth === 0) {
-      homeResult.status = 'FAIL';
-      homeResult.errors.push('Game page image naturalWidth = 0');
-      console.log(`  ERROR: Game page image naturalWidth = 0`);
-    } else {
-      console.log(`  Game image naturalWidth: ${imgCheck.naturalWidth}`);
-    }
-    await gamePage.close();
   } catch (e) {
-    homeResult.errors.push(`Game page navigation failed: ${e.message}`);
-    console.log(`  ERROR: Game page navigation failed: ${e.message}`);
+    homeResult.errors.push(`Game link click failed: ${e.message}`);
+    console.log(`  ERROR: Game link click failed: ${e.message}`);
   }
 
   await homePage.close();

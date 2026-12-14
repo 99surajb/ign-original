@@ -1,17 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { api } from '@/lib/api';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 
 const FALLBACK_IMAGE = '/scraped-images/img_01.jpg';
 
-interface ArticleDetailPageProps {
-  params?: { slug: string };
-}
-
-export default function ArticleDetailPage({ params }: ArticleDetailPageProps) {
-  const { slug } = params || { slug: '' };
+export default function ArticleDetailPage() {
+  const { slug } = useParams();
   const [article, setArticle] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,9 +17,8 @@ export default function ArticleDetailPage({ params }: ArticleDetailPageProps) {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await api.getContentItem(slug);
+        const res = await api.getContentItem(slug || '');
         if (mounted) {
-          // Unwrap /api/v1/content/:slug response: res.data is the full article object
           setArticle(res.data);
           setError(null);
         }

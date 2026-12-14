@@ -1,0 +1,216 @@
+/* ============================================================
+   TORN RING HOME PAGE — IGN India Style Override CSS
+   Loaded LAST to override all legacy styles with !important
+   ============================================================ */
+
+/* Shell layout */
+.tr-shell {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  width: 100% !important;
+  min-height: 100vh !important;
+  overflow-x: hidden !important;
+}
+
+/* Left rail / sidebar */
+.tr-left-rail {
+  width: 210px !important;
+  flex-shrink: 0 !important;
+  position: sticky !important;
+  top: 64px !important;
+  z-index: 100 !important;
+}
+
+/* Hide left rail below 1100px */
+@media (max-width: 1099px) {
+  .tr-left-rail {
+    display: none !important;
+  }
+  .nav {
+    display: none !important;
+  }
+}
+
+/* Main content area */
+.tr-main {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  max-width: 1160px !important;
+  padding: 16px 24px !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+}
+
+/* Hero banner */
+.tr-hero-banner {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 380px !important;
+  max-height: 380px !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  margin-bottom: 18px !important;
+  background: #0a0a0f !important;
+}
+
+.tr-hero-banner img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  opacity: 1 !important;
+  display: block !important;
+}
+
+/* Hero overlay */
+.hero-overlay {
+  position: absolute !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 45% !important;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.92), transparent 30%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  padding: 20px !important;
+  z-index: 5 !important;
+}
+
+.hero-category {
+  display: inline-block !important;
+  font-size: var(--text-xs) !important;
+  font-weight: var(--font-weight-bold) !important;
+  color: #BF1313 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.1em !important;
+  margin-bottom: var(--space-1) !important;
+  background: rgba(10, 10, 15, 0.7) !important;
+  padding: var(--space-0.5) var(--space-2) !important;
+  border-radius: var(--radius-full) !important;
+  backdrop-filter: blur(4px) !important;
+  border: 1px solid rgba(191, 19, 19, 0.3) !important;
+}
+
+.hero-headline {
+  font-family: var(--font-display) !important;
+  font-size: 28px !important;
+  font-weight: var(--font-weight-extrabold) !important;
+  color: #ffffff !important;
+  line-height: 1.15 !important;
+  letter-spacing: -0.02em !important;
+  margin: 0 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+
+/* Grid layouts */
+.tr-grid-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  align-items: start !important;
+  width: 100% !important;
+}
+
+.tr-grid-5 {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  align-items: start !important;
+  width: 100% !important;
+}
+
+@media (max-width: 899px) {
+  .tr-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .tr-grid-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Cards */
+.tr-card {
+  display: flex !important;
+  flex-direction: column !important;
+  background: #14141f !important;
+  border: 1px solid var(--border-primary) !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+.tr-card-thumb-16x9 {
+  width: 100% !important;
+  height: 145px !important;
+  object-fit: cover !important;
+  opacity: 1 !important;
+  display: block !important;
+}
+
+.tr-card-thumb-3x4 {
+  width: 100% !important;
+  height: 260px !important;
+  object-fit: cover !important;
+  opacity: 1 !important;
+  display: block !important;
+}
+
+/* News rows */
+.tr-news-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 16px !important;
+  padding: 14px 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  height: auto !important;
+  background: var(--bg-surface) !important;
+}
+
+.tr-news-thumb {
+  width: 220px !important;
+  height: 124px !important;
+  flex-shrink: 0 !important;
+  object-fit: cover !important;
+  border-radius: 6px !important;
+  opacity: 1 !important;
+  display: block !important;
+}
+
+.tr-news-body {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+}
+
+/* Override any legacy image rules that might shrink hero images */
+.tr-hero-banner img,
+.tr-card-thumb-16x9,
+.tr-card-thumb-3x4,
+.tr-news-thumb {
+  width: 100% !important;
+  height: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  opacity: 1 !important;
+  display: block !important;
+}
+
+/* Remove duplicate sidebar brand */
+.tr-left-rail .sidebar-brand,
+.tr-left-rail .sidebar-brand-link {
+  display: none !important;
+}
+
+/* Ensure no empty containers stretch */
+.tr-shell > * {
+  min-height: 0 !important;
+}

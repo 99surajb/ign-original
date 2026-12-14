@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ScoreHexagon } from '@/components/ui/ScoreHexagon';
 import { api } from '@/lib/api';
@@ -7,12 +8,8 @@ import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 
 const FALLBACK_IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYGAAAYkAACHx1G0LAAAAAElFTkSuQmCC';
 
-interface GameDetailPageProps {
-  params?: { slug: string };
-}
-
-export default function GameDetailPage({ params }: GameDetailPageProps) {
-  const { slug } = params || { slug: '' };
+export default function GameDetailPage() {
+  const { slug } = useParams();
   const [game, setGame] = useState<NormalizedGame | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +19,7 @@ export default function GameDetailPage({ params }: GameDetailPageProps) {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await api.getGameBySlug(slug);
+        const res = await api.getGameBySlug(slug || '');
         if (mounted) {
           setGame(res.data);
           setError(null);
@@ -136,7 +133,7 @@ export default function GameDetailPage({ params }: GameDetailPageProps) {
               {game.releaseDate && (
                 <>
                   <span>•</span>
-                  <span>{new Date(game.releaseDate).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+                  <span>{String(game.releaseDate)}</span>
                 </>
               )}
             </div>
@@ -249,7 +246,7 @@ export default function GameDetailPage({ params }: GameDetailPageProps) {
                 {game.releaseDate && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)' }}>
                     <dt style={{ color: 'var(--text-muted)' }}>Release Date</dt>
-                    <dd style={{ color: 'var(--text-primary)' }}>{game.releaseDate.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</dd>
+                    <dd style={{ color: 'var(--text-primary)' }}>{String(game.releaseDate)}</dd>
                   </div>
                 )}
               </dl>

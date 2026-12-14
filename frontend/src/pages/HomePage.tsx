@@ -193,10 +193,11 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
       </div>
 
       {/* Section 3: Top Stories (.tr-grid-4) */}
+      {topStoriesList.length > 0 && (
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
         <div className="tr-grid-4">
-          {Array.isArray(topStoriesList) && topStoriesList.slice(0, 4).map((item, i) => (
+          {topStoriesList.slice(0, 4).map((item, i) => (
             <article key={`top-story-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                 {item.imageUrl ? (
@@ -230,15 +231,16 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
               </div>
             </article>
           ))}
-          {Array.isArray(topStoriesList) && topStoriesList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No top stories.</div>}
         </div>
       </div>
+      )}
 
       {/* Section 4: Reviews (.tr-grid-4) */}
+      {reviewsList.length > 0 && (
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Reviews</h2>
         <div className="tr-grid-4">
-          {Array.isArray(reviewsList) && reviewsList.slice(0, 4).map((review, i) => (
+          {reviewsList.slice(0, 4).map((review, i) => (
             <article key={`review-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                 {review.imageUrl ? (
@@ -279,18 +281,19 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
               </div>
             </article>
           ))}
-          {Array.isArray(reviewsList) && reviewsList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No reviews.</div>}
         </div>
       </div>
+      )}
 
       {/* Section 5: TRAILERS & IGN VIDEO */}
+      {trailersList.length > 0 && (
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Trailers & IGN Video</h2>
         </div>
 
         {/* Featured Video / Podcast player strip */}
-        {activeVideo !== null && trailersList.length > 0 && (
+        {activeVideo !== null && (
           <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
             <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', backgroundColor: '#000000' }}>
               {activeVideo !== null ? (
@@ -319,7 +322,7 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
 
         {/* 4-column grid of clickable trailer cards */}
         <div className="tr-grid-4">
-          {Array.isArray(trailersList) && trailersList.slice(0, 4).map((video: any, i) => {
+          {trailersList.slice(0, 4).map((video: any, i) => {
             const videoId = video.videoId || video.slug?.replace('youtube-', '') || '';
             return (
               <article
@@ -384,15 +387,16 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
               </article>
             );
           })}
-          {Array.isArray(trailersList) && trailersList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No trailers.</div>}
         </div>
       </div>
+      )}
 
       {/* Section 6: Upcoming Games (.tr-grid-5, IGDB covers) */}
+      {upcomingGamesList.length > 0 && (
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Upcoming Games</h2>
         <div className="tr-grid-5">
-          {Array.isArray(upcomingGamesList) && upcomingGamesList.slice(0, 5).map((game, i) => (
+          {upcomingGamesList.slice(0, 5).map((game, i) => (
             <article key={`upcoming-game-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                 {game.coverImageUrl ? (
@@ -431,9 +435,9 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
               </div>
             </article>
           ))}
-          {Array.isArray(upcomingGamesList) && upcomingGamesList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No upcoming games.</div>}
         </div>
       </div>
+      )}
 
       {/* Section 7: LATEST NEWS (.tr-news-row horizontal rows) */}
       <div style={{ marginBottom: 'var(--space-8)' }}>
@@ -444,8 +448,48 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
           </button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {Array.isArray(latestNewsList) && latestNewsList.map((item, i) => (
-            <article key={`news-row-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
+          {Array.isArray(latestNewsList) && latestNewsList.slice(0, 8).map((item, i) => (
+            <article key={`news-row-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', height: 'auto', maxHeight: '160px' }}>
+              {item.imageUrl ? (
+                <img
+                  src={item.imageUrl}
+                  alt={item.title}
+                  className="tr-news-thumb"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                />
+              ) : (
+                <img
+                  src={FALLBACK_IMAGE}
+                  alt={item.title}
+                  className="tr-news-thumb"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              )}
+              <div className="tr-news-body" style={{ padding: 'var(--space-2)', display: 'flex', flexDirection: 'column' }}>
+                {item.category && (
+                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
+                    {typeof item.category === 'string' ? item.category : item.category?.name}
+                  </span>
+                )}
+                <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-base-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                  {item.title}
+                </Link>
+                <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>
+                  {item.author?.displayName && <span>{item.author.displayName}</span>}
+                  {item.author?.displayName && <span>•</span>}
+                  <span>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
+                </div>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--text-sm-line-height)', margin: 0, display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                  {item.excerpt || ''}
+                </p>
+              </div>
+            </article>
+          ))}
+          {Array.isArray(latestNewsList) && latestNewsList.slice(8).map((item, i) => (
+            <article key={`news-row-remaining-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', height: 'auto', maxHeight: '160px' }}>
               {item.imageUrl ? (
                 <img
                   src={item.imageUrl}
