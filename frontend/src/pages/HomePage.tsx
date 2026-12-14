@@ -15,15 +15,19 @@ interface HomePageData {
   popularStories: any[];
   topStories: any[];
   upcomingGames: any[];
+  popularGames: any[];
+  mostAnticipated: any[];
+  criticReviews: any[];
 }
 
-export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
+export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: boolean; onToggle?: () => void }) {
   // All hooks must be declared at the top, before any early returns
   const [data, setData] = useState<HomePageData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{ videoId: string; title: string } | null>(null);
+  const [countdowns, setCountdowns] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     let mounted = true;
@@ -40,6 +44,9 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
           popularStories: [],
           topStories: [],
           upcomingGames: [],
+          popularGames: [],
+          mostAnticipated: [],
+          criticReviews: [],
         };
 
         if (homepageRes.status === 'fulfilled') {
@@ -54,6 +61,9 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
         if (!Array.isArray(homepageData.popularStories)) homepageData.popularStories = [];
         if (!Array.isArray(homepageData.topStories)) homepageData.topStories = [];
         if (!Array.isArray(homepageData.upcomingGames)) homepageData.upcomingGames = [];
+        if (!Array.isArray(homepageData.popularGames)) homepageData.popularGames = [];
+        if (!Array.isArray(homepageData.mostAnticipated)) homepageData.mostAnticipated = [];
+        if (!Array.isArray(homepageData.criticReviews)) homepageData.criticReviews = [];
         if (!Array.isArray(homepageData.featured)) homepageData.featured = null;
 
         if (mounted) {
@@ -84,462 +94,456 @@ export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
     };
   }, []);
 
-  if (loading) {
-    return (
-      <AppShell sidebarOpen={sidebarOpen !== false}>
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
-          <LoadingSpinner size="lg" label="Loading..." />
-        </div>
-      </AppShell>
-    );
-  }
+  // Countdown ticker for mostAnticipated games
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const newCountdowns = new Map(countdowns);
+      const anticipatedList = data?.mostAnticipated || [];
+      anticipatedList.forEach((game: any) => {
+        if (!game.releaseDate) return;
+        const release = new Date(game.releaseDate).getTime();
+        const now = Date.now();
+        const diff = release - now;
+        if (diff > 0) {
+          const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+          const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+          const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+          newCountdowns.set(game.slug || game.title, `${days}d ${hours}h ${minutes}m`);
+        } else {
+          newCountdowns.set(game.slug || game.title, 'Out now');
+        }
+      });
+      setCountdowns(newCountdowns);
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [data?.mostAnticipated]);
 
-  if (error) {
-    return (
-      <AppShell sidebarOpen={sidebarOpen !== false}>
-        <ErrorState title="Error loading homepage" description={error} />
-      </AppShell>
-    );
-  }
+  if (loading) return <LoadingSpinner />;
+  if (error) return <ErrorState title="Error" description={error} />;
+  if (!data) return <EmptyState title="No data" description="No data available" />;
 
-  if (!data) {
-    return (
-      <AppShell sidebarOpen={sidebarOpen !== false}>
-        <EmptyState title="No content" description="Nothing to display." />
-      </AppShell>
-    );
-  }
-
-  const { featured, latestNews, reviews, trailers, topStories, upcomingGames } = data;
-
-  // Defensive fallbacks so no section ever renders empty
-  const featuredItem = Array.isArray(featured) && featured.length > 0 ? featured[0] : null;
-  const topStoriesList = Array.isArray(topStories) && topStories.length > 0 ? topStories : (Array.isArray(data.popularStories) ? data.popularStories : []);
-  const reviewsList = Array.isArray(reviews) ? reviews : [];
-  const upcomingGamesList = Array.isArray(upcomingGames) ? upcomingGames : [];
-  const latestNewsList = Array.isArray(latestNews) ? latestNews : [];
+  const { featured, latestNews, reviews, trailers, popularStories, topStories, upcomingGames, popularGames, mostAnticipated } = data;
   const trailersList = Array.isArray(trailers) ? trailers : [];
+  const reviewsList = Array.isArray(reviews) ? reviews : [];
+  const topStoriesList = Array.isArray(topStories) ? topStories : [];
+  const latestNewsList = Array.isArray(latestNews) ? latestNews : [];
+  const upcomingGamesList = Array.isArray(upcomingGames) ? upcomingGames : [];
+  const popularGamesList = Array.isArray(popularGames) ? popularGames : [];
+  const mostAnticipatedList = Array.isArray(mostAnticipated) ? mostAnticipated : [];
+
+  // Helper for safe category rendering
+  const renderCategory = (cat: any) => {
+    if (typeof cat === 'string') return cat;
+    return cat?.name || cat?.title || 'Gaming';
+  };
 
   return (
-    <AppShell sidebarOpen={sidebarOpen !== false}>
-      {/* Section 1: Featured Hero Banner (.tr-hero-banner, 380px) */}
-      {featuredItem && (
-        <div
-          className="tr-hero-banner"
-          style={{ width: '100%', height: 380, maxHeight: 380, borderRadius: 10, overflow: 'hidden', marginBottom: 18 }}
-        >
-          {featuredItem.imageUrl ? (
+    <AppShell sidebarOpen={sidebarOpen ?? true} onToggle={onToggle}>
+      <main className="tr-main">
+        {/* 1. Featured Video / Podcast Theater (.tr-theater) */}
+        <section className="tr-theater" style={{ marginBottom: 'var(--space-8)' }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-4)' }}>
+            Featured Video / Podcast
+          </h2>
+          <div style={{ backgroundColor: '#000000', borderRadius: '10px', overflow: 'hidden', position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%' }}>
+            {activeVideo !== null ? (
+              <iframe
+                src={`https://www.youtube.com/embed/${activeVideo.videoId}?autoplay=1`}
+                title={activeVideo.title}
+                style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            ) : (
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                No video available
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Trailers strip below theater */}
+        {trailersList.length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Trailers</h2>
+            </div>
+            <div className="tr-grid-4">
+              {trailersList.slice(0, 4).map((video: any, i) => {
+                const videoId = video.videoId || video.slug?.replace('youtube-', '') || '';
+                return (
+                  <article
+                    key={`trailer-${i}`}
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-primary)',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => {
+                      setActiveVideo({ videoId, title: video.title });
+                      setModalOpen(true);
+                    }}
+                  >
+                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                      {video.posterImageUrl ? (
+                        <img
+                          src={video.posterImageUrl}
+                          alt={video.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                        />
+                      ) : (
+                        <img
+                          src={FALLBACK_IMAGE}
+                          alt={video.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
+                      <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'rgba(10,10,15,0.85)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)' }}>
+                        PLAY
+                      </div>
+                    </div>
+                    <div style={{ padding: '12px' }}>
+                      <h4 style={{ margin: 0, fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {video.title}
+                      </h4>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 2. Main Hero Banner (.tr-hero-banner) */}
+        {featured && featured.length > 0 && (
+          <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-8)' }}>
             <img
-              src={featuredItem.imageUrl}
-              alt={featuredItem.title}
+              src={featured[0].imageUrl}
+              alt={featured[0].title}
               loading="eager"
               referrerPolicy="no-referrer"
               onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
             />
-          ) : (
-            <img
-              src={FALLBACK_IMAGE}
-              alt={featuredItem.title}
-              loading="eager"
-              referrerPolicy="no-referrer"
-            />
-          )}
-          <div className="hero-overlay">
-            {featuredItem.category && (
-              <span className="hero-category">{featuredItem.category}</span>
-            )}
-            <h1 className="hero-headline">{featuredItem.title || 'Featured Story'}</h1>
-          </div>
-        </div>
-      )}
-
-      {/* Section 2: 4-Card Hero Strip (.tr-grid-4, gap 16px) */}
-      <div className="tr-grid-4">
-        {Array.isArray(upcomingGamesList) && upcomingGamesList.slice(0, 4).map((game, i) => (
-          <article key={`hero-game-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-              {game.coverImageUrl ? (
-                <img
-                  src={game.coverImageUrl}
-                  alt={game.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                />
-              ) : (
-                <img
-                  src={FALLBACK_IMAGE}
-                  alt={game.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              )}
+            <div className="hero-overlay">
+              <span className="hero-category">{typeof featured[0].category === 'string' ? featured[0].category : featured[0].category?.name}</span>
+              <h1 className="hero-headline">{featured[0].title}</h1>
             </div>
-            <div style={{ padding: '12px' }}>
-              {game.genres?.slice(0, 1) && (
-                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
-                  {game.genres[0]}
-                </span>
-              )}
-              <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                {game.title}
-              </Link>
-            </div>
-          </article>
-        ))}
-        {Array.isArray(upcomingGamesList) && upcomingGamesList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No upcoming games.</div>}
-      </div>
-
-      {/* Section 3: Top Stories (.tr-grid-4) */}
-      {topStoriesList.length > 0 && (
-      <div style={{ marginBottom: 'var(--space-8)' }}>
-        <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
-        <div className="tr-grid-4">
-          {topStoriesList.slice(0, 4).map((item, i) => (
-            <article key={`top-story-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-                {item.imageUrl ? (
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                  />
-                ) : (
-                  <img
-                    src={FALLBACK_IMAGE}
-                    alt={item.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                )}
-              </div>
-              <div style={{ padding: '12px' }}>
-                {item.category && (
-                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
-                    {typeof item.category === 'string' ? item.category : item.category?.name}
-                  </span>
-                )}
-                <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {item.title}
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-      )}
-
-      {/* Section 4: Reviews (.tr-grid-4) */}
-      {reviewsList.length > 0 && (
-      <div style={{ marginBottom: 'var(--space-8)' }}>
-        <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Reviews</h2>
-        <div className="tr-grid-4">
-          {reviewsList.slice(0, 4).map((review, i) => (
-            <article key={`review-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-                {review.imageUrl ? (
-                  <img
-                    src={review.imageUrl}
-                    alt={review.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                  />
-                ) : (
-                  <img
-                    src={FALLBACK_IMAGE}
-                    alt={review.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                )}
-                {review.readingTimeMin && (
-                  <div style={{ position: 'absolute', bottom: '8px', right: '8px', zIndex: 10 }}>
-                    <span style={{ backgroundColor: 'var(--color-primary)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px' }}>
-                      {Math.min(review.readingTimeMin * 10, 100)} / 10
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div style={{ padding: '12px' }}>
-                {review.category && (
-                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
-                    {typeof review.category === 'string' ? review.category : review.category?.name}
-                  </span>
-                )}
-                <Link to={`/reviews/${review.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {review.title}
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-      )}
-
-      {/* Section 5: TRAILERS & IGN VIDEO */}
-      {trailersList.length > 0 && (
-      <div style={{ marginBottom: 'var(--space-8)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Trailers & IGN Video</h2>
-        </div>
-
-        {/* Featured Video / Podcast player strip */}
-        {activeVideo !== null && (
-          <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
-            <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', backgroundColor: '#000000' }}>
-              {activeVideo !== null ? (
-                <iframe
-                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?autoplay=1`}
-                  title={activeVideo.title}
-                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : (
-                <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                  No video available
-                </div>
-              )}
-            </div>
-            <div style={{ padding: 'var(--space-4)' }}>
-              {activeVideo !== null && (
-                <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)' }}>
-                  {activeVideo.title}
-                </h3>
-              )}
-            </div>
-          </div>
+          </section>
         )}
 
-        {/* 4-column grid of clickable trailer cards */}
-        <div className="tr-grid-4">
-          {trailersList.slice(0, 4).map((video: any, i) => {
-            const videoId = video.videoId || video.slug?.replace('youtube-', '') || '';
-            return (
-              <article
-                key={`trailer-${i}`}
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  border: '1px solid var(--border-primary)',
-                  borderRadius: '10px',
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  cursor: 'pointer',
-                }}
-                onClick={() => {
-                  setActiveVideo({ videoId, title: video.title });
-                  setModalOpen(true);
-                }}
-              >
-                <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-                  {video.posterImageUrl ? (
+        {/* 3. 4-Card Featured Strip (.tr-grid-4) */}
+        {featured && featured.slice(1, 5).length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <div className="tr-grid-4">
+              {featured.slice(1, 5).map((item: any, i: number) => (
+                <article key={`featured-strip-${i}`} className="tr-card">
+                  <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="tr-thumb-16x9"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
+                    ) : (
+                      <img src={FALLBACK_IMAGE} alt={item.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                  </div>
+                  <div style={{ padding: '12px' }}>
+                    {item.category && (
+                      <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
+                        {renderCategory(item.category)}
+                      </span>
+                    )}
+                    <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {item.title}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 4. Popular Right Now — IGDB (.tr-grid-5) */}
+        {popularGamesList.length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Popular Right Now — IGDB</h2>
+            </div>
+            <div className="tr-grid-5">
+              {popularGamesList.slice(0, 5).map((game, i) => (
+                <article key={`popular-game-${i}`} className="tr-card">
+                  <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                    {game.coverImageUrl ? (
+                      <img
+                        src={game.coverImageUrl}
+                        alt={game.title}
+                        className="tr-thumb-3x4"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
+                    ) : (
+                      <img src={FALLBACK_IMAGE} alt={game.title} className="tr-thumb-3x4" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                    {game.rating && (
+                      <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'rgba(191,19,19,0.95)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
+                        {Math.round(game.rating)} ★
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ padding: '8px' }}>
+                    <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {game.title}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 5. Top Stories (.tr-grid-4) */}
+        {topStoriesList.length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
+            <div className="tr-grid-4">
+              {topStoriesList.slice(0, 4).map((item: any, i: number) => (
+                <article key={`top-story-${i}`} className="tr-card">
+                  <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="tr-thumb-16x9"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
+                    ) : (
+                      <img src={FALLBACK_IMAGE} alt={item.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                  </div>
+                  <div style={{ padding: '12px' }}>
+                    {item.category && (
+                      <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
+                        {renderCategory(item.category)}
+                      </span>
+                    )}
+                    <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {item.title}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 6. Latest Reviews (.tr-grid-4) */}
+        {reviewsList.length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Latest Reviews</h2>
+            </div>
+            <div className="tr-grid-4">
+              {reviewsList.slice(0, 4).map((review, i) => (
+                <article key={`review-${i}`} className="tr-card">
+                  <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                    {review.imageUrl ? (
+                      <img
+                        src={review.imageUrl}
+                        alt={review.title}
+                        className="tr-thumb-16x9"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
+                    ) : (
+                      <img src={FALLBACK_IMAGE} alt={review.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                    {review.score && (
+                      <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'var(--color-primary)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px' }}>
+                        {Math.round(review.score)} / 10
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ padding: '12px' }}>
+                    {review.category && (
+                      <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
+                        {renderCategory(review.category)}
+                      </span>
+                    )}
+                    <Link to={`/reviews/${review.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {review.title}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 7. Most Anticipated Countdowns — IGDB (.tr-grid-2) */}
+        {mostAnticipatedList.length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Most Anticipated — IGDB</h2>
+            </div>
+            <div className="tr-grid-2">
+              {mostAnticipatedList.slice(0, 4).map((game, i) => (
+                <article key={`anticipated-${i}`} className="tr-card">
+                  <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                    {game.backdropImageUrl || game.coverImageUrl ? (
+                      <img
+                        src={game.backdropImageUrl || game.coverImageUrl}
+                        alt={game.title}
+                        className="tr-thumb-16x9"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
+                    ) : (
+                      <img src={FALLBACK_IMAGE} alt={game.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.92), transparent)', padding: '16px' }}>
+                      <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: '#BF1313', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
+                        {game.releaseDate ? new Date(game.releaseDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA'}
+                      </div>
+                      <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-extrabold)', color: '#ffffff', letterSpacing: '-0.02em' }}>
+                        {countdowns.get(game.slug || game.title) || ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ padding: '8px' }}>
+                    <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {game.title}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 8. Upcoming Games — IGDB (.tr-grid-5) */}
+        {upcomingGamesList.length > 0 && (
+          <section style={{ marginBottom: 'var(--space-8)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Upcoming Games — IGDB</h2>
+            </div>
+            <div className="tr-grid-5">
+              {upcomingGamesList.slice(0, 5).map((game, i) => (
+                <article key={`upcoming-game-${i}`} className="tr-card">
+                  <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                    {game.coverImageUrl ? (
+                      <img
+                        src={game.coverImageUrl}
+                        alt={game.title}
+                        className="tr-thumb-3x4"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
+                    ) : (
+                      <img src={FALLBACK_IMAGE} alt={game.title} className="tr-thumb-3x4" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                    {game.releaseDate && (
+                      <div style={{ position: 'absolute', top: '8px', right: '8px', backgroundColor: 'var(--color-primary)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
+                        {new Date(game.releaseDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ padding: '8px' }}>
+                    <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {game.title}
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 9. Latest News + Sticky Right Rail (.tr-latest-split) */}
+        {latestNewsList.length > 0 && (
+          <section className="tr-latest-split">
+            <div>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Latest News</h2>
+              {latestNewsList.slice(0, 8).map((item: any, i: number) => (
+                <article key={`news-row-${i}`} className="tr-news-row" style={{ maxHeight: '160px', overflow: 'hidden', display: 'flex', flexDirection: 'row' }}>
+                  {item.imageUrl ? (
                     <img
-                      src={video.posterImageUrl}
-                      alt={video.title}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      src={item.imageUrl}
+                      alt={item.title}
+                      className="tr-news-thumb"
                       loading="lazy"
                       referrerPolicy="no-referrer"
                       onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
                     />
                   ) : (
-                    <img
-                      src={FALLBACK_IMAGE}
-                      alt={video.title}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
+                    <img src={FALLBACK_IMAGE} alt={item.title} className="tr-news-thumb" loading="lazy" referrerPolicy="no-referrer" />
                   )}
-                  <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'rgba(10,10,15,0.85)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)' }}>
-                    {video.durationSec ? `${Math.floor(video.durationSec / 60)}:${(video.durationSec % 60).toString().padStart(2, '0')}` : ''}
+                  <div className="tr-news-body" style={{ padding: 'var(--space-2)', display: 'flex', flexDirection: 'column' }}>
+                    {item.category && (
+                      <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
+                        {renderCategory(item.category)}
+                      </span>
+                    )}
+                    <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-base-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {item.title}
+                    </Link>
+                    <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>
+                      {item.author?.displayName && <span>{item.author.displayName}</span>}
+                      {item.author?.displayName && <span>•</span>}
+                      <span>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
+                    </div>
+                    <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--text-sm-line-height)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {item.excerpt || 'No excerpt available.'}
+                    </p>
                   </div>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '8px',
-                      left: '8px',
-                      backgroundColor: 'var(--color-primary)',
-                      color: '#ffffff',
-                      fontSize: 'var(--text-xs)',
-                      fontWeight: 'var(--font-weight-bold)',
-                      padding: '2px 6px',
-                      borderRadius: '4px',
-                    }}
-                  >
-                    PLAY
-                  </div>
-                </div>
-                <div style={{ padding: '12px' }}>
-                  <h4 style={{ margin: 0, fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                    {video.title}
-                  </h4>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </div>
-      )}
+                </article>
+              ))}
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
+                <button style={{ backgroundColor: 'var(--color-primary)', color: '#ffffff', border: 'none', padding: 'var(--space-3) var(--space-6)', borderRadius: 'var(--radius-lg)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', cursor: 'pointer' }}>
+                  Load More
+                </button>
+              </div>
+            </div>
 
-      {/* Section 6: Upcoming Games (.tr-grid-5, IGDB covers) */}
-      {upcomingGamesList.length > 0 && (
-      <div style={{ marginBottom: 'var(--space-8)' }}>
-        <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Upcoming Games</h2>
-        <div className="tr-grid-5">
-          {upcomingGamesList.slice(0, 5).map((game, i) => (
-            <article key={`upcoming-game-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-                {game.coverImageUrl ? (
-                  <img
-                    src={game.coverImageUrl}
-                    alt={game.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                  />
-                ) : (
-                  <img
-                    src={FALLBACK_IMAGE}
-                    alt={game.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                )}
-                {game.releaseDate && (
-                  <div style={{ position: 'absolute', top: '8px', right: '8px', backgroundColor: 'var(--color-primary)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
-                    {new Date(game.releaseDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            {/* Right rail: Popular Stories widget */}
+            <aside style={{ position: 'sticky', top: 'var(--space-6)' }}>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>Popular Stories</h3>
+              {popularStories.slice(0, 5).map((item: any, i: number) => (
+                <article key={`popular-story-${i}`} style={{ marginBottom: 'var(--space-4)', paddingBottom: 'var(--space-4)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
+                    <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: '#BF1313', width: '20px', textAlign: 'center' }}>{i + 1}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', lineHeight: '1.2', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {item.title}
+                      </Link>
+                    </div>
                   </div>
-                )}
-                {game.rating && (
-                  <div style={{ position: 'absolute', bottom: '8px', left: '8px', backgroundColor: 'rgba(10,10,15,0.85)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
-                    {Math.round(game.rating)} / 100
-                  </div>
-                )}
-              </div>
-              <div style={{ padding: '8px' }}>
-                <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {game.title}
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-      )}
+                </article>
+              ))}
+            </aside>
+          </section>
+        )}
+      </main>
 
-      {/* Section 7: LATEST NEWS (.tr-news-row horizontal rows) */}
-      <div style={{ marginBottom: 'var(--space-8)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Latest News</h2>
-          <button onClick={() => {}} style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontFamily: 'var(--font-display)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Load More
-          </button>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {Array.isArray(latestNewsList) && latestNewsList.slice(0, 8).map((item, i) => (
-            <article key={`news-row-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', height: 'auto', maxHeight: '160px' }}>
-              {item.imageUrl ? (
-                <img
-                  src={item.imageUrl}
-                  alt={item.title}
-                  className="tr-news-thumb"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                />
-              ) : (
-                <img
-                  src={FALLBACK_IMAGE}
-                  alt={item.title}
-                  className="tr-news-thumb"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              )}
-              <div className="tr-news-body" style={{ padding: 'var(--space-2)', display: 'flex', flexDirection: 'column' }}>
-                {item.category && (
-                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
-                    {typeof item.category === 'string' ? item.category : item.category?.name}
-                  </span>
-                )}
-                <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-base-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {item.title}
-                </Link>
-                <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>
-                  {item.author?.displayName && <span>{item.author.displayName}</span>}
-                  {item.author?.displayName && <span>•</span>}
-                  <span>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
-                </div>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--text-sm-line-height)', margin: 0, display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {item.excerpt || ''}
-                </p>
-              </div>
-            </article>
-          ))}
-          {Array.isArray(latestNewsList) && latestNewsList.slice(8).map((item, i) => (
-            <article key={`news-row-remaining-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', height: 'auto', maxHeight: '160px' }}>
-              {item.imageUrl ? (
-                <img
-                  src={item.imageUrl}
-                  alt={item.title}
-                  className="tr-news-thumb"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                />
-              ) : (
-                <img
-                  src={FALLBACK_IMAGE}
-                  alt={item.title}
-                  className="tr-news-thumb"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              )}
-              <div className="tr-news-body" style={{ padding: 'var(--space-2)', display: 'flex', flexDirection: 'column' }}>
-                {item.category && (
-                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
-                    {typeof item.category === 'string' ? item.category : item.category?.name}
-                  </span>
-                )}
-                <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-base-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {item.title}
-                </Link>
-                <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>
-                  {item.author?.displayName && <span>{item.author.displayName}</span>}
-                  {item.author?.displayName && <span>•</span>}
-                  <span>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
-                </div>
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--text-sm-line-height)', margin: 0, display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                  {item.excerpt || ''}
-                </p>
-              </div>
-            </article>
-          ))}
-          {Array.isArray(latestNewsList) && latestNewsList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No news.</div>}
-        </div>
-      </div>
-
-      {modalOpen && activeVideo && (
-        <VideoModal
-          isOpen={modalOpen}
-          onClose={() => setModalOpen(false)}
-          videoId={activeVideo.videoId}
-          title={activeVideo.title}
-        />
-      )}
+      <VideoModal isOpen={modalOpen} onClose={() => setModalOpen(false)} videoId={activeVideo?.videoId || ""} title={activeVideo?.title || ""} />
     </AppShell>
   );
 }

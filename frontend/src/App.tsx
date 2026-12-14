@@ -28,7 +28,7 @@ function App() {
         <div className="app">
           <Header sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />
           <Routes>
-              <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} />} />
+              <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />} />
               <Route path="/gaming" element={<CategoryFeedPage />} />
               <Route path="/anime" element={<CategoryFeedPage />} />
               <Route path="/esports" element={<CategoryFeedPage />} />

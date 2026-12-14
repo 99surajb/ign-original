@@ -75,30 +75,7 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
         </button>
       )}
 
-      {!isCollapsed && (
-        <div
-          className="sidebar-brand"
-          style={{
-            padding: 'var(--space-6)',
-            borderBottom: '1px solid var(--border-primary)',
-            backgroundColor: 'var(--bg-secondary)',
-          }}
-        >
-          <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <span
-              style={{
-                fontFamily: 'var(--font-display)',
-                fontSize: 'var(--text-xl)',
-                fontWeight: 'var(--font-weight-extrabold)',
-                color: 'var(--text-primary)',
-                letterSpacing: '-0.02em',
-              }}
-            >
-              TORN RING
-            </span>
-          </Link>
-        </div>
-      )}
+      {!isCollapsed && null}
       <div style={{ padding: 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
         {Object.entries(NAV_SECTIONS).map(([sectionName, items]) => (
           <div key={sectionName} style={{ marginBottom: 'var(--space-6)' }}>

@@ -36,9 +36,18 @@
 .tr-main {
   flex: 1 1 0% !important;
   min-width: 0 !important;
-  max-width: 1160px !important;
-  padding: 16px 24px !important;
+  max-width: 1180px !important;
+  padding: 18px 24px !important;
   margin: 0 auto !important;
+  width: 100% !important;
+}
+
+/* Featured Video / Podcast Theater */
+.tr-theater {
+  background: #14141f !important;
+  border-radius: 10px !important;
+  padding: 20px !important;
+  margin-bottom: 18px !important;
   width: 100% !important;
 }
 
@@ -126,12 +135,28 @@
   width: 100% !important;
 }
 
+.tr-grid-2 {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  width: 100% !important;
+}
+
 @media (max-width: 899px) {
   .tr-grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
   .tr-grid-5 {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .tr-grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 1023px) {
+  .tr-latest-split {
+    grid-template-columns: 1fr !important;
   }
 }
 
@@ -147,7 +172,7 @@
   min-height: 0 !important;
 }
 
-.tr-card-thumb-16x9 {
+.tr-thumb-16x9 {
   width: 100% !important;
   height: 145px !important;
   object-fit: cover !important;
@@ -155,12 +180,21 @@
   display: block !important;
 }
 
-.tr-card-thumb-3x4 {
+.tr-thumb-3x4 {
   width: 100% !important;
-  height: 260px !important;
+  height: 265px !important;
   object-fit: cover !important;
   opacity: 1 !important;
   display: block !important;
+}
+
+/* Latest split layout */
+.tr-latest-split {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 300px !important;
+  gap: 24px !important;
+  align-items: start !important;
+  width: 100% !important;
 }
 
 /* News rows */
@@ -176,8 +210,8 @@
 }
 
 .tr-news-thumb {
-  width: 220px !important;
-  height: 124px !important;
+  width: 230px !important;
+  height: 130px !important;
   flex-shrink: 0 !important;
   object-fit: cover !important;
   border-radius: 6px !important;
@@ -192,8 +226,8 @@
 
 /* Override any legacy image rules that might shrink hero images */
 .tr-hero-banner img,
-.tr-card-thumb-16x9,
-.tr-card-thumb-3x4,
+.tr-thumb-16x9,
+.tr-thumb-3x4,
 .tr-news-thumb {
   width: 100% !important;
   height: auto !important;
