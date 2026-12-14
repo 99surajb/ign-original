@@ -25,7 +25,12 @@ const NAV_SECTIONS: Record<string, NavItem[]> = {
   ],
 };
 
-export function SidebarNav() {
+interface SidebarNavProps {
+  isCollapsed?: boolean;
+  onToggle?: () => void;
+}
+
+export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
   const location = useLocation();
 
   return (
@@ -33,7 +38,7 @@ export function SidebarNav() {
       className="sidebar-nav"
       aria-label="Main navigation"
       style={{
-        width: '260px',
+        width: isCollapsed ? '72px' : '260px',
         flexShrink: 0,
         height: 'calc(100vh - var(--space-8))',
         position: 'sticky',
@@ -44,48 +49,76 @@ export function SidebarNav() {
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
+        transition: 'width var(--transition-base)',
       }}
     >
-      <div
-        className="sidebar-brand"
-        style={{
-          padding: 'var(--space-6)',
-          borderBottom: '1px solid var(--border-primary)',
-          backgroundColor: 'var(--bg-secondary)',
-        }}
-      >
-        <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-          <span
-            style={{
-              fontFamily: 'var(--font-display)',
-              fontSize: 'var(--text-xl)',
-              fontWeight: 'var(--font-weight-extrabold)',
-              color: 'var(--text-primary)',
-              letterSpacing: '-0.02em',
-            }}
-          >
-            TORN RING
-          </span>
-        </Link>
-      </div>
+      {isCollapsed && (
+        <button
+          className="sidebar-hamburger"
+          onClick={onToggle}
+          style={{
+            width: '40px',
+            height: '40px',
+            margin: 'var(--space-3) auto',
+            background: 'transparent',
+            border: '1px solid var(--border-primary)',
+            borderRadius: 'var(--radius-md)',
+            cursor: 'pointer',
+            color: 'var(--text-primary)',
+            fontSize: 'var(--text-lg)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          ≡
+        </button>
+      )}
+
+      {!isCollapsed && (
+        <div
+          className="sidebar-brand"
+          style={{
+            padding: 'var(--space-6)',
+            borderBottom: '1px solid var(--border-primary)',
+            backgroundColor: 'var(--bg-secondary)',
+          }}
+        >
+          <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 'var(--text-xl)',
+                fontWeight: 'var(--font-weight-extrabold)',
+                color: 'var(--text-primary)',
+                letterSpacing: '-0.02em',
+              }}
+            >
+              TORN RING
+            </span>
+          </Link>
+        </div>
+      )}
 
       <div style={{ padding: 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
         {Object.entries(NAV_SECTIONS).map(([sectionName, items]) => (
           <div key={sectionName} style={{ marginBottom: 'var(--space-6)' }}>
-            <h3
-              style={{
-                fontFamily: 'var(--font-display)',
-                fontSize: 'var(--text-xs)',
-                fontWeight: 'var(--font-weight-extrabold)',
-                color: 'var(--color-primary)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.12em',
-                marginBottom: 'var(--space-3)',
-                paddingLeft: 'var(--space-3)',
-              }}
-            >
-              {sectionName}
-            </h3>
+            {!isCollapsed && (
+              <h3
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: 'var(--text-xs)',
+                  fontWeight: 'var(--font-weight-extrabold)',
+                  color: 'var(--color-primary)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.12em',
+                  marginBottom: 'var(--space-3)',
+                  paddingLeft: 'var(--space-3)',
+                }}
+              >
+                {sectionName}
+              </h3>
+            )}
             <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {items.map((item) => {
                 const isActive =
@@ -110,6 +143,8 @@ export function SidebarNav() {
                         backgroundColor: isActive ? 'var(--bg-tertiary)' : 'transparent',
                         borderRadius: 'var(--radius-md)',
                         transition: 'all var(--transition-fast)',
+                        justifyContent: isCollapsed ? 'center' : 'flex-start',
+                        gap: isCollapsed ? 0 : 'var(--space-2)',
                       }}
                       onMouseEnter={(e) => {
                         if (!isActive) {
@@ -122,7 +157,7 @@ export function SidebarNav() {
                         }
                       }}
                     >
-                      {item.label}
+                      {!isCollapsed && item.label}
                     </Link>
                   </li>
                 );
@@ -132,20 +167,22 @@ export function SidebarNav() {
         ))}
 
         <div style={{ marginTop: 'var(--space-8)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border-primary)' }}>
-          <h3
-            style={{
-              fontFamily: 'var(--font-display)',
-              fontSize: 'var(--text-xs)',
-              fontWeight: 'var(--font-weight-extrabold)',
-              color: 'var(--color-primary)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.12em',
-              marginBottom: 'var(--space-3)',
-              paddingLeft: 'var(--space-3)',
-            }}
-          >
-            Account
-          </h3>
+          {!isCollapsed && (
+            <h3
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 'var(--text-xs)',
+                fontWeight: 'var(--font-weight-extrabold)',
+                color: 'var(--color-primary)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.12em',
+                marginBottom: 'var(--space-3)',
+                paddingLeft: 'var(--space-3)',
+              }}
+            >
+              Account
+            </h3>
+          )}
           <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             <li style={{ marginBottom: 'var(--space-1)' }}>
               <Link
@@ -162,9 +199,11 @@ export function SidebarNav() {
                   textDecoration: 'none',
                   borderRadius: 'var(--radius-md)',
                   transition: 'all var(--transition-fast)',
+                  justifyContent: isCollapsed ? 'center' : 'flex-start',
+                  gap: isCollapsed ? 0 : 'var(--space-2)',
                 }}
               >
-                Sign In
+                {!isCollapsed && 'Sign In'}
               </Link>
             </li>
           </ul>

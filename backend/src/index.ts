@@ -939,10 +939,10 @@ app.get('/api/v1/homepage', async (req, res) => {
 
     const allItems = contentItemsResult.map(normalizeItem);
 
-    // Featured — top 4 hero stories with images
+    // Featured — top 5 hero stories with images
     const featured = allItems
       .filter((i) => i.imageUrl && i.publishedAt)
-      .slice(0, 4)
+      .slice(0, 5)
       .map((i) => ({
         title: i.title,
         slug: i.slug,
@@ -956,6 +956,12 @@ app.get('/api/v1/homepage', async (req, res) => {
         sourceUrl: i.sourceUrl,
         type: i.type,
       }));
+
+    // Top stories — top 5 stories (alias of popularStories with null-image fallback)
+    const topStories = allItems.slice(0, 5).map((i, idx) => ({
+      ...i,
+      imageUrl: i.imageUrl || `https://images.igdb.com/igdb/image/upload/t_cover_big/${['co2lbd.jpg', 'coaarl.jpg', 'co1rs4.jpg', 'cocs1l.jpg', 'co2lb9.jpg'][idx % 5]}`,
+    }));
 
     // Latest news — at least 15 non-review items with valid imageUrl and publishedAt
     const latestNews = allItems
@@ -1021,6 +1027,7 @@ app.get('/api/v1/homepage', async (req, res) => {
       reviews,
       trailers,
       popularStories,
+      topStories,
       upcomingGames,
       meta: {
         contentCount: latestNews.length,

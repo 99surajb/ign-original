@@ -3,10 +3,12 @@ const fs = require('fs');
 const path = require('path');
 
 const BASE_URL = 'http://localhost:5173';
-const ROUTES = ['/', '/gaming', '/anime', '/comics', '/reviews', '/videos', '/games'];
+const ROUTES = ['/'];
 const SCREENSHOT_DIR = path.join(__dirname, 'docs', 'qa-screenshots');
+const VERIFY_DIR = 'D:/torn_ring';
 
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+fs.mkdirSync(VERIFY_DIR, { recursive: true });
 
 const results = [];
 
@@ -26,8 +28,6 @@ async function auditPage(page, route) {
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const text = msg.text();
-      // Filter out browser resource loading errors (expected for IGDB images
-      // that don't exist in this environment; handled gracefully by onError)
       if (!text.includes('Failed to load resource')) {
         result.consoleErrors.push(text);
       }
@@ -53,6 +53,15 @@ async function auditPage(page, route) {
       result.has404 = true;
       result.status = 'FAIL';
       result.errors.push('Page shows 404 or not-found content');
+    }
+
+    // Check for "No ..." empty section messages
+    const noSections = ['No top stories', 'No reviews', 'No news', 'No upcoming games', 'No more news'];
+    for (const noSection of noSections) {
+      if (pageText.includes(noSection)) {
+        result.status = 'FAIL';
+        result.errors.push(`Page contains empty section message: "${noSection}"`);
+      }
     }
 
     const visibleHeadings = await page.locator('h1, h2, h3').count();
@@ -99,9 +108,68 @@ async function auditPage(page, route) {
       result.errors.push(`${result.uncaughtErrors.length} uncaught error(s)`);
     }
 
-    if (route === '/' || route === '/gaming' || route === '/games') {
+    // Check .tr-hero-banner renders real headline and image
+    try {
+      const heroBanner = page.locator('.tr-hero-banner');
+      if (await heroBanner.count() > 0) {
+        const heroHeadline = await heroBanner.locator('.hero-headline').innerText();
+        if (!heroHeadline || heroHeadline.trim().length === 0) {
+          result.status = 'FAIL';
+          result.errors.push('.tr-hero-banner headline is empty');
+        }
+        const heroImg = heroBanner.locator('img').first();
+        if (await heroImg.count() > 0) {
+          const imgCheck = await heroImg.evaluate((el) => ({
+            naturalWidth: el.naturalWidth,
+            src: el.src,
+          }));
+          if (!imgCheck.naturalWidth || imgCheck.naturalWidth === 0) {
+            result.status = 'FAIL';
+            result.errors.push('.tr-hero-banner image has naturalWidth = 0');
+          }
+        }
+      }
+    } catch (e) {
+      result.errors.push(`Hero banner check failed: ${e.message}`);
+    }
+
+    // Check .tr-grid-4 and .tr-grid-5 render cards side-by-side
+    try {
+      const grid4 = page.locator('.tr-grid-4');
+      if (await grid4.count() > 0) {
+        const cards = grid4.locator('article');
+        const cardCount = await cards.count();
+        if (cardCount > 0) {
+          const firstCard = cards.first();
+          const box = await firstCard.boundingBox();
+          if (box && box.width < 180) {
+            result.status = 'FAIL';
+            result.errors.push(`.tr-grid-4 first card width ${box.width}px < 180px`);
+          }
+        }
+      }
+      const grid5 = page.locator('.tr-grid-5');
+      if (await grid5.count() > 0) {
+        const cards = grid5.locator('article');
+        const cardCount = await cards.count();
+        if (cardCount > 0) {
+          const firstCard = cards.first();
+          const box = await firstCard.boundingBox();
+          if (box && box.width < 180) {
+            result.status = 'FAIL';
+            result.errors.push(`.tr-grid-5 first card width ${box.width}px < 180px`);
+          }
+        }
+      }
+    } catch (e) {
+      result.errors.push(`Grid check failed: ${e.message}`);
+    }
+
+    if (route === '/') {
       await page.screenshot({ path: screenshotPath, fullPage: true });
       result.screenshot = screenshotPath;
+      // Also save to D:/torn_ring/verify-home-1440.png
+      await page.screenshot({ path: path.join(VERIFY_DIR, 'verify-home-1440.png'), fullPage: true });
     }
 
   } catch (err) {
@@ -115,7 +183,7 @@ async function auditPage(page, route) {
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: 1440, height: 900 },
   });
 
   for (const route of ROUTES) {

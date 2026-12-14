@@ -11,7 +11,12 @@ const NAV_LINKS = [
   { label: 'Videos', to: '/videos' },
 ];
 
-export default function Header() {
+interface HeaderProps {
+  sidebarOpen: boolean;
+  onToggle: () => void;
+}
+
+export default function Header({ sidebarOpen, onToggle }: HeaderProps) {
   const location = useLocation();
   const [theme, setTheme] = React.useState<'light' | 'dark'>('dark');
 
@@ -34,7 +39,22 @@ export default function Header() {
 
   return (
     <header className="header">
-      <div className="header-container" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', width: '100%', maxWidth: 'var(--container-xl)', margin: '0 auto', padding: '0 var(--space-4)' }}>
+      <div className="header-container" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', width: '100%', maxWidth: 'var(--container-xl)', margin: '0 auto', padding: '0 var(--space-4)' }}>
+        <button
+          className="hamburger"
+          onClick={onToggle}
+          aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-primary)',
+            fontSize: 'var(--text-xl)',
+            cursor: 'pointer',
+            padding: 'var(--space-1)',
+          }}
+        >
+          ≡
+        </button>
         <Link to="/" className="logo" style={{ display: 'flex', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap' }}>
           IGN<span className="logo-accent">India</span> Original
         </Link>

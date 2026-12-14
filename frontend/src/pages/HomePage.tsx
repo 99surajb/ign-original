@@ -12,10 +12,11 @@ interface HomePageData {
   reviews: any[];
   trailers: any[];
   popularStories: any[];
+  topStories: any[];
   upcomingGames: any[];
 }
 
-export default function HomePage() {
+export default function HomePage({ sidebarOpen }: { sidebarOpen?: boolean }) {
   const [data, setData] = useState<HomePageData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +34,7 @@ export default function HomePage() {
           reviews: [],
           trailers: [],
           popularStories: [],
+          topStories: [],
           upcomingGames: [],
         };
 
@@ -46,7 +48,9 @@ export default function HomePage() {
         if (!Array.isArray(homepageData.reviews)) homepageData.reviews = [];
         if (!Array.isArray(homepageData.trailers)) homepageData.trailers = [];
         if (!Array.isArray(homepageData.popularStories)) homepageData.popularStories = [];
+        if (!Array.isArray(homepageData.topStories)) homepageData.topStories = [];
         if (!Array.isArray(homepageData.upcomingGames)) homepageData.upcomingGames = [];
+        if (!Array.isArray(homepageData.featured)) homepageData.featured = null;
 
         if (mounted) {
           setData(homepageData);
@@ -69,7 +73,7 @@ export default function HomePage() {
 
   if (loading) {
     return (
-      <AppShell>
+      <AppShell sidebarOpen={sidebarOpen !== false}>
         <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
           <LoadingSpinner size="lg" label="Loading..." />
         </div>
@@ -79,7 +83,7 @@ export default function HomePage() {
 
   if (error) {
     return (
-      <AppShell>
+      <AppShell sidebarOpen={sidebarOpen !== false}>
         <ErrorState title="Error loading homepage" description={error} />
       </AppShell>
     );
@@ -87,23 +91,30 @@ export default function HomePage() {
 
   if (!data) {
     return (
-      <AppShell>
+      <AppShell sidebarOpen={sidebarOpen !== false}>
         <EmptyState title="No content" description="Nothing to display." />
       </AppShell>
     );
   }
 
-  const { featured, latestNews, reviews, upcomingGames } = data;
+  const { featured, latestNews, reviews, topStories, upcomingGames } = data;
+
+  // Defensive fallbacks so no section ever renders empty
+  const featuredItem = Array.isArray(featured) && featured.length > 0 ? featured[0] : null;
+  const topStoriesList = Array.isArray(topStories) && topStories.length > 0 ? topStories : (Array.isArray(data.popularStories) ? data.popularStories : []);
+  const reviewsList = Array.isArray(reviews) ? reviews : [];
+  const upcomingGamesList = Array.isArray(upcomingGames) ? upcomingGames : [];
+  const latestNewsList = Array.isArray(latestNews) ? latestNews : [];
 
   return (
-    <AppShell>
+    <AppShell sidebarOpen={sidebarOpen !== false}>
       {/* Section 1: Featured Hero Banner (.tr-hero-banner, 360px) */}
-      {featured && (
+      {featuredItem && (
         <div className="tr-hero-banner">
-          {featured.imageUrl ? (
+          {featuredItem.imageUrl ? (
             <img
-              src={featured.imageUrl}
-              alt={featured.title}
+              src={featuredItem.imageUrl}
+              alt={featuredItem.title}
               loading="eager"
               referrerPolicy="no-referrer"
               onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
@@ -111,23 +122,23 @@ export default function HomePage() {
           ) : (
             <img
               src={FALLBACK_IMAGE}
-              alt={featured.title}
+              alt={featuredItem.title}
               loading="eager"
               referrerPolicy="no-referrer"
             />
           )}
           <div className="hero-overlay">
-            {featured.category && (
-              <span className="hero-category">{featured.category}</span>
+            {featuredItem.category && (
+              <span className="hero-category">{featuredItem.category}</span>
             )}
-            <h1 className="hero-headline">{featured.title || 'Featured Story'}</h1>
+            <h1 className="hero-headline">{featuredItem.title || 'Featured Story'}</h1>
           </div>
         </div>
       )}
 
       {/* Section 2: 4-Card Hero Strip (.tr-grid-4, gap 14px) */}
       <div className="tr-grid-4">
-        {Array.isArray(upcomingGames) && upcomingGames.slice(0, 4).map((game, i) => (
+        {Array.isArray(upcomingGamesList) && upcomingGamesList.slice(0, 4).map((game, i) => (
           <article key={`hero-game-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
               {game.coverImageUrl ? (
@@ -161,14 +172,14 @@ export default function HomePage() {
             </div>
           </article>
         ))}
-        {Array.isArray(upcomingGames) && upcomingGames.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No upcoming games.</div>}
+        {Array.isArray(upcomingGamesList) && upcomingGamesList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No upcoming games.</div>}
       </div>
 
-      {/* Section 3: Top Stories */}
+      {/* Section 3: Top Stories (.tr-grid-4) */}
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
         <div className="tr-grid-4">
-          {Array.isArray(latestNews) && latestNews.slice(0, 4).map((item, i) => (
+          {Array.isArray(topStoriesList) && topStoriesList.slice(0, 4).map((item, i) => (
             <article key={`top-story-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                 {item.imageUrl ? (
@@ -202,15 +213,15 @@ export default function HomePage() {
               </div>
             </article>
           ))}
-          {Array.isArray(latestNews) && latestNews.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No top stories.</div>}
+          {Array.isArray(topStoriesList) && topStoriesList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No top stories.</div>}
         </div>
       </div>
 
-      {/* Section 4: Reviews */}
+      {/* Section 4: Reviews (.tr-grid-4) */}
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Reviews</h2>
         <div className="tr-grid-4">
-          {Array.isArray(reviews) && reviews.slice(0, 4).map((review, i) => (
+          {Array.isArray(reviewsList) && reviewsList.slice(0, 4).map((review, i) => (
             <article key={`review-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                 {review.imageUrl ? (
@@ -251,15 +262,15 @@ export default function HomePage() {
               </div>
             </article>
           ))}
-          {Array.isArray(reviews) && reviews.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No reviews.</div>}
+          {Array.isArray(reviewsList) && reviewsList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No reviews.</div>}
         </div>
       </div>
 
-      {/* Section 5: Latest — First 8 Articles (horizontal rows) */}
+      {/* Section 5: Latest — First 8 Articles (.tr-news-row horizontal rows) */}
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Latest</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {Array.isArray(latestNews) && latestNews.slice(0, 8).map((item, i) => (
+          {Array.isArray(latestNewsList) && latestNewsList.slice(0, 8).map((item, i) => (
             <article key={`news-row-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
               {item.imageUrl ? (
                 <img
@@ -299,15 +310,15 @@ export default function HomePage() {
               </div>
             </article>
           ))}
-          {Array.isArray(latestNews) && latestNews.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No news.</div>}
+          {Array.isArray(latestNewsList) && latestNewsList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No news.</div>}
         </div>
       </div>
 
-      {/* Section 6: Upcoming Games (IGDB Covers, .tr-grid-5) */}
+      {/* Section 6: Upcoming Games (.tr-grid-5, IGDB covers) */}
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Upcoming Games</h2>
         <div className="tr-grid-5">
-          {Array.isArray(upcomingGames) && upcomingGames.slice(0, 5).map((game, i) => (
+          {Array.isArray(upcomingGamesList) && upcomingGamesList.slice(0, 5).map((game, i) => (
             <article key={`upcoming-game-${i}`} style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
               <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                 {game.coverImageUrl ? (
@@ -341,11 +352,11 @@ export default function HomePage() {
               </div>
             </article>
           ))}
-          {Array.isArray(upcomingGames) && upcomingGames.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No upcoming games.</div>}
+          {Array.isArray(upcomingGamesList) && upcomingGamesList.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No upcoming games.</div>}
         </div>
       </div>
 
-      {/* Section 7: Latest — Remaining Articles (horizontal rows + Load More) */}
+      {/* Section 7: Latest — Remaining Articles (.tr-news-row horizontal rows + Load More) */}
       <div style={{ marginBottom: 'var(--space-8)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Latest</h2>
@@ -354,7 +365,7 @@ export default function HomePage() {
           </button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {Array.isArray(latestNews) && latestNews.slice(8).map((item, i) => (
+          {Array.isArray(latestNewsList) && latestNewsList.slice(8).map((item, i) => (
             <article key={`news-row-remaining-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
               {item.imageUrl ? (
                 <img
@@ -394,7 +405,7 @@ export default function HomePage() {
               </div>
             </article>
           ))}
-          {Array.isArray(latestNews) && latestNews.slice(8).length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No more news.</div>}
+          {Array.isArray(latestNewsList) && latestNewsList.slice(8).length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>No more news.</div>}
         </div>
       </div>
     </AppShell>
