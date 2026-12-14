@@ -1,11 +1,56 @@
-[
-  {
-    "route": "/",
-    "status": "PASS",
-    "errors": [],
-    "consoleErrors": [],
-    "uncaughtErrors": [],
-    "brokenImages": [],
-    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_.png"
-  }
-]
+{
+  "passed": 10,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "Trailer thumbnails have height >= 100 and naturalWidth > 0",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "First .tr-news-thumb width === 230",
+      "status": "PASS",
+      "detail": "got 230"
+    },
+    {
+      "name": "First .tr-news-thumb height === 130",
+      "status": "PASS",
+      "detail": "got 130"
+    },
+    {
+      "name": ".tr-news-body width >= 350",
+      "status": "PASS",
+      "detail": "got 512"
+    },
+    {
+      "name": ".tr-news-body visible text length > 20",
+      "status": "PASS",
+      "detail": "got 263"
+    },
+    {
+      "name": "Clicking Load More increases news row count",
+      "status": "PASS",
+      "detail": "initial=8, after=16"
+    },
+    {
+      "name": "Clicking hero banner navigates to /articles/...",
+      "status": "PASS",
+      "detail": "got http://localhost:5173/articles/grand-theft-auto-6-review"
+    },
+    {
+      "name": "Ctrl+K opens SearchPanel",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "Typing \"gta\" displays clickable search results",
+      "status": "PASS",
+      "detail": "got 21"
+    },
+    {
+      "name": "First search result is visible",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

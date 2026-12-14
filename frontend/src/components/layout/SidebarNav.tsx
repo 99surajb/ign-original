@@ -3,25 +3,27 @@ import { Link, useLocation } from 'react-router-dom';
 interface NavItem {
   label: string;
   to: string;
+  icon?: string;
 }
 
 const NAV_SECTIONS: Record<string, NavItem[]> = {
   Gaming: [
-    { label: 'Home', to: '/' },
-    { label: 'Gaming', to: '/gaming' },
-    { label: 'Reviews', to: '/reviews' },
-    { label: 'Guides', to: '/guides' },
+    { label: 'Home', to: '/', icon: 'H' },
+    { label: 'Gaming', to: '/gaming', icon: 'G' },
+    { label: 'Reviews', to: '/reviews', icon: 'R' },
+    { label: 'Guides', to: '/guides', icon: 'G' },
+    { label: 'Games', to: '/games', icon: 'G' },
   ],
   Entertainment: [
-    { label: 'Anime', to: '/anime' },
-    { label: 'TV', to: '/tv' },
-    { label: 'Movies', to: '/movies' },
-    { label: 'Comics', to: '/comics' },
+    { label: 'Anime', to: '/anime', icon: 'A' },
+    { label: 'TV', to: '/tv', icon: 'T' },
+    { label: 'Movies', to: '/movies', icon: 'M' },
+    { label: 'Comics', to: '/comics', icon: 'C' },
   ],
   Community: [
-    { label: 'Esports', to: '/esports' },
-    { label: 'Tech', to: '/tech' },
-    { label: 'Videos', to: '/videos' },
+    { label: 'Esports', to: '/esports', icon: 'E' },
+    { label: 'Tech', to: '/tech', icon: 'T' },
+    { label: 'Videos', to: '/videos', icon: 'V' },
   ],
 };
 
@@ -33,23 +35,25 @@ interface SidebarNavProps {
 export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
   const location = useLocation();
 
+  const railWidth = isCollapsed ? 68 : 220;
+
   return (
     <nav
       className="sidebar-nav"
       aria-label="Main navigation"
       style={{
-        width: isCollapsed ? '72px' : '260px',
+        width: railWidth,
         flexShrink: 0,
         height: 'calc(100vh - var(--space-8))',
         position: 'sticky',
-        top: 'var(--space-4)',
+        top: '72px',
         backgroundColor: 'var(--bg-surface)',
         border: '1px solid var(--border-primary)',
         borderRadius: 'var(--radius-2xl)',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
-        transition: 'width var(--transition-base)',
+        transition: 'width 0.2s ease',
       }}
     >
       {isCollapsed && (
@@ -75,7 +79,6 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
         </button>
       )}
 
-      {!isCollapsed && null}
       <div style={{ padding: 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
         {Object.entries(NAV_SECTIONS).map(([sectionName, items]) => (
           <div key={sectionName} style={{ marginBottom: 'var(--space-6)' }}>
@@ -132,8 +135,40 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
                           (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
                         }
                       }}
+                      title={isCollapsed ? item.label : undefined}
                     >
-                      {!isCollapsed && item.label}
+                      {isCollapsed ? (
+                        <span
+                          style={{
+                            width: '24px',
+                            height: '24px',
+                            borderRadius: '50%',
+                            backgroundColor: 'var(--color-primary)',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '10px',
+                            fontWeight: 'var(--font-weight-bold)',
+                          }}
+                        >
+                          {item.icon || item.label.charAt(0).toUpperCase()}
+                        </span>
+                      ) : (
+                        <>
+                          <span
+                            style={{
+                              width: '20px',
+                              flexShrink: 0,
+                              fontWeight: 'var(--font-weight-bold)',
+                              color: isActive ? 'var(--color-primary)' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {item.icon || item.label.charAt(0).toUpperCase()}
+                          </span>
+                          {item.label}
+                        </>
+                      )}
                     </Link>
                   </li>
                 );
@@ -178,8 +213,28 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
                   justifyContent: isCollapsed ? 'center' : 'flex-start',
                   gap: isCollapsed ? 0 : 'var(--space-2)',
                 }}
+                title={isCollapsed ? 'Sign In' : undefined}
               >
-                {!isCollapsed && 'Sign In'}
+                {isCollapsed ? (
+                  <span
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--color-primary)',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '10px',
+                      fontWeight: 'var(--font-weight-bold)',
+                    }}
+                  >
+                    S
+                  </span>
+                ) : (
+                  'Sign In'
+                )}
               </Link>
             </li>
           </ul>

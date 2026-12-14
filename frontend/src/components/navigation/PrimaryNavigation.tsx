@@ -19,6 +19,7 @@ export function PrimaryNavigation({ items }: PrimaryNavigationProps) {
     { label: 'Tech', to: '/tech' },
     { label: 'Reviews', to: '/reviews' },
     { label: 'Videos', to: '/videos' },
+    { label: 'Games', to: '/games' },
   ];
 
   return (

@@ -1,12 +1,13 @@
+import { Link } from 'react-router-dom';
+
 interface BrandLogoProps {
   className?: string;
-  href?: string;
 }
 
-export function BrandLogo({ className, href = '/' }: BrandLogoProps) {
+export function BrandLogo({ className }: BrandLogoProps) {
   return (
-    <a
-      href={href}
+    <Link
+      to="/"
       className={className}
       style={{
         display: 'flex',
@@ -35,7 +36,7 @@ export function BrandLogo({ className, href = '/' }: BrandLogoProps) {
       }}>
         TORN RING
       </span>
-    </a>
+    </Link>
   );
 }
 

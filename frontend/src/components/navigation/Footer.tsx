@@ -1,4 +1,5 @@
 import { BrandLogo } from './BrandLogo';
+import { Link } from 'react-router-dom';
 
 interface FooterProps {
   className?: string;
@@ -30,13 +31,13 @@ export function Footer({ className }: FooterProps) {
               Sections
             </h4>
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <a href="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Home</a>
-              <a href="/gaming" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Gaming</a>
-              <a href="/anime" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Anime</a>
-              <a href="/esports" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Esports</a>
-              <a href="/tech" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Tech</a>
-              <a href="/reviews" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Reviews</a>
-              <a href="/videos" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Videos</a>
+              <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Home</Link>
+              <Link to="/gaming" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Gaming</Link>
+              <Link to="/anime" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Anime</Link>
+              <Link to="/esports" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Esports</Link>
+              <Link to="/tech" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Tech</Link>
+              <Link to="/reviews" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Reviews</Link>
+              <Link to="/videos" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Videos</Link>
             </nav>
           </div>
 
@@ -45,11 +46,11 @@ export function Footer({ className }: FooterProps) {
               Company
             </h4>
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>About</a>
-              <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Editorial Policy</a>
-              <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Privacy</a>
-              <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Terms</a>
-              <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Contact</a>
+              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>About</Link>
+              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Editorial Policy</Link>
+              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Privacy</Link>
+              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Terms</Link>
+              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Contact</Link>
             </nav>
           </div>
         </div>

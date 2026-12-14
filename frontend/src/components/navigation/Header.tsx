@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
 import { PrimaryNavigation } from './PrimaryNavigation';
 import { MobileNavigation } from './MobileNavigation';
@@ -8,13 +8,6 @@ import { UserMenu } from './UserMenu';
 import { IconButton } from '../ui/IconButton';
 import { Button } from '../ui/Button';
 import { useAuth } from '@/context/AuthContext';
-
-const searchSvg = (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="11" cy="11" r="8" />
-    <path d="M21 21l-4.35-4.35" />
-  </svg>
-);
 
 const menuSvg = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -31,9 +24,25 @@ interface HeaderProps {
 
 export function Header({ sidebarOpen, onToggle }: HeaderProps) {
   const { user, logout, isAdminOrEditor } = useAuth();
+  const navigate = useNavigate();
   const [isMobileOpen, setIsMobileOpen] = React.useState(false);
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const isLoggedIn = !!user;
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleSearchClick = () => {
+    setIsSearchOpen(true);
+  };
 
   return (
     <header
@@ -51,10 +60,16 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
           <IconButton
             icon={menuSvg}
-            label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+            label={window.innerWidth < 1100 ? (isMobileOpen ? 'Close menu' : 'Open menu') : (sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar')}
             variant="ghost"
             size="sm"
-            onClick={onToggle}
+            onClick={() => {
+              if (window.innerWidth < 1100) {
+                setIsMobileOpen(!isMobileOpen);
+              } else {
+                onToggle();
+              }
+            }}
             style={{ display: 'flex', alignItems: 'center' }}
           />
           <BrandLogo />
@@ -63,14 +78,21 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
         <PrimaryNavigation />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-          <IconButton
-            icon={searchSvg}
-            label="Search"
+          <Button
             variant="ghost"
             size="sm"
-            onClick={() => setIsSearchOpen(true)}
-            style={{ display: 'flex', alignItems: 'center' }}
-          />
+            onClick={handleSearchClick}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 'var(--space-2)',
+              fontSize: 'var(--text-sm)',
+              fontWeight: 'var(--font-weight-medium)',
+            }}
+          >
+            <span style={{ fontSize: '14px' }}>🔍</span>
+            Search <span style={{ fontSize: '12px', opacity: 0.7 }}>Ctrl+K</span>
+          </Button>
 
           {isLoggedIn ? (
             <UserMenu
@@ -82,7 +104,7 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
               onProfile={() => {}}
             />
           ) : (
-            <Button variant="secondary" size="sm" onClick={() => {}}>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/login')}>
               Sign In
             </Button>
           )}
@@ -112,7 +134,10 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
         <SearchPanel
           isOpen={isSearchOpen}
           onClose={() => setIsSearchOpen(false)}
-          onSearch={() => {}}
+          onSearch={(query) => {
+            setIsSearchOpen(false);
+            navigate(`/search?q=${encodeURIComponent(query)}`);
+          }}
         />
       )}
     </header>
