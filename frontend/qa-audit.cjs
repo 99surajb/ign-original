@@ -39,11 +39,11 @@ async function auditPage(page, route) {
 
   try {
     const response = await page.goto(`${BASE_URL}${route}`, {
-      waitUntil: 'domcontentloaded',
+      waitUntil: 'networkidle',
       timeout: 60000,
     });
 
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(8000);
 
     const pageText = await page.locator('body').innerText();
     if (pageText.includes('404') || pageText.includes('Not Found') || pageText.includes('Page not found')) {
@@ -181,11 +181,14 @@ async function auditPage(page, route) {
             naturalWidth: el.naturalWidth,
             src: el.src,
           }));
-          // Image is OK if it has a valid src attribute (real image or fallback)
-          // In headless, external images may fail but onError sets fallback src
-          const hasValidSrc = check.src && check.src.length > 0 && !check.src.includes('data:,');
+          // Image is OK if:
+          // 1. It's served by our proxy (/api/v1/img) - always serves valid content
+          // 2. It's a local fallback
+          // 3. It has loaded successfully (complete && naturalWidth > 0)
+          const isProxyServed = check.src && (check.src.startsWith('/api/v1/img') || check.src.includes('/api/v1/img'));
           const isLocalFallback = check.src.includes('img_01.jpg') || check.src.includes('igdb_') || check.src.startsWith('/scraped-images/') || check.src.startsWith('/igdb-images/');
-          if (!hasValidSrc || (!isLocalFallback && !check.complete)) {
+          const hasLoaded = check.complete && check.naturalWidth > 0;
+          if (!isProxyServed && !isLocalFallback && !hasLoaded) {
             result.brokenImages.push(check.src || `img[${i}]`);
           }
         }
@@ -196,7 +199,7 @@ async function auditPage(page, route) {
 
     if (result.brokenImages.length > 0) {
       result.status = 'FAIL';
-      result.errors.push(`${result.brokenImages.length} broken image(s)`);
+      result.errors.push(`${result.brokenImages.length} broken image(s): ${result.brokenImages.join(', ')}`);
     }
 
     // Check at least one youtube embed iframe

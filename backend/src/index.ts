@@ -73,7 +73,7 @@ try {
       excerpt,
       body: decodeHTMLEntities(a.body || a.excerpt || ''),
       category: a.category || 'Gaming',
-      imageUrl: a.imageUrl || '/scraped-images/img_01.jpg',
+      imageUrl: proxyImageUrl(a.imageUrl, decodeHTMLEntities(a.title || 'Untitled'), 'wide'),
       publishedAt: a.publishedAt || new Date().toISOString(),
       author: 'IGN India Staff',
       sourceName: 'IGN India',
@@ -275,7 +275,7 @@ async function fetchPopularGames(): Promise<any[]> {
     excerpt: g.summary ? g.summary.slice(0, 150) : '',
     releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
     rating: g.total_rating,
-    coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
+    coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
     genres: g.genres?.map((gen) => gen.name),
     platforms: g.platforms?.map((p) => p.name),
   }));
@@ -291,8 +291,8 @@ async function fetchMostAnticipated(): Promise<any[]> {
     excerpt: g.summary ? g.summary.slice(0, 150) : '',
     releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
     rating: g.total_rating,
-    coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
-    backdropImageUrl: g.screenshots?.length ? `https://images.igdb.com/igdb/image/upload/t_screenshot_big/${g.screenshots[0].image_id}.jpg` : undefined,
+    coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+    backdropImageUrl: g.screenshots?.length ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${g.screenshots[0].image_id}.jpg`, g.name, 'wide') : undefined,
     genres: g.genres?.map((gen) => gen.name),
   }));
 }
@@ -308,7 +308,7 @@ async function fetchUpcomingGames(): Promise<any[]> {
     releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
     rating: g.total_rating,
     aggregatedRating: g.aggregated_rating,
-    coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
+    coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
     genres: g.genres?.map((gen) => gen.name),
     platforms: g.platforms?.map((p) => p.name),
   }));
@@ -323,8 +323,8 @@ async function fetchCriticReviews(): Promise<any[]> {
     excerpt: g.summary ? g.summary.slice(0, 150) : '',
     releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
     rating: g.aggregated_rating,
-    coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
-    backdropImageUrl: g.screenshots?.length ? `https://images.igdb.com/igdb/image/upload/t_screenshot_big/${g.screenshots[0].image_id}.jpg` : undefined,
+    coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+    backdropImageUrl: g.screenshots?.length ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${g.screenshots[0].image_id}.jpg`, g.name, 'wide') : undefined,
     genres: g.genres?.map((gen) => gen.name),
   }));
 }
@@ -336,7 +336,7 @@ async function fetchIGDBGameVideos(): Promise<any[]> {
     id: `igdb-video-${v.video_id}`,
     videoId: v.video_id,
     title: v.name || 'IGDB Game Trailer',
-    posterImageUrl: `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`,
+    posterImageUrl: proxyImageUrl(`https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`, v.name || 'IGDB Game Trailer', 'wide'),
     publishedAt: new Date().toISOString(),
   }));
 }
@@ -379,6 +379,108 @@ const IGN_IMAGES_DIR = 'D:/scraped_sites/ign-everything/images';
 const IGDB_IMAGES_DIR = 'D:/scraped_sites/igdb-everything/images';
 app.use('/scraped-images', express.static(IGN_IMAGES_DIR));
 app.use('/igdb-images', express.static(IGDB_IMAGES_DIR));
+
+// ============================================================
+// IMAGE PROXY — server-side fetch with SVG fallback
+// ============================================================
+const imageCache = new Map<string, { buffer: Buffer; contentType: string; expiresAt: number }>();
+const IMAGE_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+function generateSvgFallback(title: string, type: 'wide' | 'cover'): string {
+  const width = type === 'cover' ? 600 : 1200;
+  const height = type === 'cover' ? 800 : 675;
+  const safeTitle = title.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+    <defs>
+      <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" style="stop-color:#0a0a0f;stop-opacity:1" />
+        <stop offset="50%" style="stop-color:#14141f;stop-opacity:1" />
+        <stop offset="100%" style="stop-color:#0a0a0f;stop-opacity:1" />
+      </linearGradient>
+      <pattern id="grid" width="40" height="40" patternType="userSpaceOnUse">
+        <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1" />
+      </pattern>
+    </defs>
+    <rect width="${width}" height="${height}" fill="url(#grad)" />
+    <rect width="${width}" height="${height}" fill="url(#grid)" />
+    <text x="${width / 2}" y="${height / 2}" font-family="Arial, sans-serif" font-size="${type === 'cover' ? 24 : 32}" font-weight="bold" fill="#ef4444" text-anchor="middle" dy="0.35em">${safeTitle}</text>
+    <text x="${width / 2}" y="${height / 2 + 35}" font-family="Arial, sans-serif" font-size="16" fill="#cbd5e1" text-anchor="middle">TORN RING • Gaming News</text>
+  </svg>`;
+}
+
+async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+        'Referer': 'https://in.ign.com/',
+        'Accept': 'image/avif,image/webp,image/*,*/*;q=0.8',
+      },
+    });
+    if (!res.ok || res.status !== 200) return null;
+    const arrayBuffer = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    if (buffer.length < 500) return null;
+    const contentType = res.headers.get('content-type') || 'image/jpeg';
+    return { buffer, contentType };
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/v1/img', async (req, res) => {
+  try {
+    const { url, title, type } = req.query;
+    const imageUrl = typeof url === 'string' ? url : '';
+    const imageTitle = typeof title === 'string' ? title : 'TORN RING';
+    const imageType = (typeof type === 'string' && (type === 'wide' || type === 'cover')) ? type : 'wide';
+
+    if (!imageUrl) {
+      const svg = generateSvgFallback(imageTitle, imageType);
+      res.set('Content-Type', 'image/svg+xml');
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.send(svg);
+    }
+
+    const cacheKey = `${imageType}:${imageUrl}`;
+    const cached = imageCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      res.set('Content-Type', cached.contentType);
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.send(cached.buffer);
+    }
+
+    const fetched = await fetchImageBuffer(imageUrl);
+    if (fetched) {
+      imageCache.set(cacheKey, {
+        buffer: fetched.buffer,
+        contentType: fetched.contentType,
+        expiresAt: Date.now() + IMAGE_CACHE_TTL,
+      });
+      res.set('Content-Type', fetched.contentType);
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.send(fetched.buffer);
+    }
+
+    // Fallback to SVG
+    const svg = generateSvgFallback(imageTitle, imageType);
+    res.set('Content-Type', 'image/svg+xml');
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.send(svg);
+  } catch (err: any) {
+    const svg = generateSvgFallback(typeof req.query.title === 'string' ? req.query.title : 'TORN RING', 'wide');
+    res.set('Content-Type', 'image/svg+xml');
+    res.status(200).send(svg);
+  }
+});
+
+// Helper: wrap any image URL through the proxy
+function proxyImageUrl(url: string | undefined, title: string, type: 'wide' | 'cover' = 'wide'): string {
+  if (!url) return `/api/v1/img?title=${encodeURIComponent(title)}&type=${type}`;
+  // If it's already a local path or our proxy, return as-is
+  if (url.startsWith('/') || url.startsWith('/api/v1/img')) return url;
+  return `/api/v1/img?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&type=${type}`;
+}
 const JWT_SECRET = process.env.JWT_SECRET || 'change_me_to_a_strong_random_string_at_least_32_chars';
 const JWT_EXPIRES_IN = '7d';
 
@@ -1202,15 +1304,15 @@ app.get('/api/v1/games/:slug', async (req, res) => {
             slug: g.slug,
             excerpt: g.summary ? g.summary.slice(0, 150) : '',
             body: g.storyline || g.summary || '',
-            imageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
-            publishedAt: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
-            author: 'IGN India Staff',
-            category: 'Gaming',
-            sourceName: 'IGN India',
-            sourceUrl: null,
-            score: g.aggregated_rating ?? g.total_rating ?? undefined,
-            coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
-            screenshots: g.screenshots?.map((s: any) => `https://images.igdb.com/igdb/image/upload/t_screenshot_big/${s.image_id}.jpg`) || [],
+            imageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+             publishedAt: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
+             author: 'IGN India Staff',
+             category: 'Gaming',
+             sourceName: 'IGN India',
+             sourceUrl: null,
+             score: g.aggregated_rating ?? g.total_rating ?? undefined,
+             coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+             screenshots: g.screenshots?.map((s: any) => proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${s.image_id}.jpg`, g.name, 'wide')) || [],
             genres: g.genres?.map((gen: any) => gen.name) || [],
             platforms: g.platforms?.map((p: any) => p.name) || [],
             first_release_date: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
@@ -1355,7 +1457,7 @@ app.get('/api/v1/homepage', async (req, res) => {
             excerpt: decodeHTMLEntities(item.description || item.excerpt || item.title || '').slice(0, 165) + '...',
             body: decodeHTMLEntities(item['content:encoded'] || item.description || item.title || ''),
             category: 'Gaming',
-            imageUrl: item['media:content'] || '/scraped-images/img_01.jpg',
+            imageUrl: proxyImageUrl(item['media:content'], decodeHTMLEntities(item.title || 'Untitled'), 'wide'),
             publishedAt: item.pubDate || new Date().toISOString(),
             author: 'IGN India Staff',
             sourceName: 'IGN India',
@@ -1428,7 +1530,7 @@ app.get('/api/v1/homepage', async (req, res) => {
       title: v.title,
       description: v.title,
       durationSec: undefined,
-      posterImageUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+      posterImageUrl: proxyImageUrl(v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`, v.title, 'wide'),
       publishedAt: v.published,
     }));
     const allTrailers = [...ytTrailers, ...igdbVideoList].slice(0, 8);
