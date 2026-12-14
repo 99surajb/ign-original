@@ -437,11 +437,11 @@ input, select, textarea {
 .tr-hero-banner {
   position: relative;
   width: 100% !important;
-  height: 360px !important;
-  max-height: 360px !important;
-  border-radius: 8px;
+  height: 380px !important;
+  max-height: 380px !important;
+  border-radius: 10px;
   overflow: hidden;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .tr-hero-banner img {
@@ -498,6 +498,7 @@ input, select, textarea {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   width: 100%;
+  align-items: start;
 }
 
 .tr-grid-5 {
@@ -505,6 +506,7 @@ input, select, textarea {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   width: 100%;
+  align-items: start;
 }
 
 .tr-grid-4 .card-image,

@@ -977,16 +977,20 @@ app.get('/api/v1/homepage', async (req, res) => {
         score: i.readingTimeMin ? Math.min(i.readingTimeMin * 10, 100) : undefined,
       }));
 
-    // Trailers — from videos table (ING YouTube RSS ingested)
-    const trailers = videosResult.map((v) => ({
-      id: v.id,
-      title: v.title,
-      description: v.description,
-      durationSec: v.durationSec,
-      posterImageUrl: v.posterImageUrl,
-      mp4FallbackUrl: v.mp4FallbackUrl,
-      publishedAt: v.publishedAt,
-    }));
+    // Trailers — from videos table (IGN YouTube RSS ingested)
+    const trailers = videosResult.map((v) => {
+      const videoId = v.posterImageUrl?.match(/vi\/([a-zA-Z0-9_-]{11})/)?.[1] || '';
+      return {
+        id: v.id,
+        videoId,
+        title: v.title,
+        description: v.description,
+        durationSec: v.durationSec,
+        posterImageUrl: v.posterImageUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        mp4FallbackUrl: v.mp4FallbackUrl,
+        publishedAt: v.publishedAt,
+      };
+    });
 
     // Popular stories — top 5 most recent
     const popularStories = allItems.slice(0, 5);

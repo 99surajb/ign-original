@@ -20,13 +20,13 @@ import AdminContentPage from './pages/AdminContentPage';
 import { useState } from 'react';
 
 function App() {
-  const [sidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   return (
     <BrowserRouter>
       <AuthProvider>
         <div className="app">
-          <Header />
+          <Header sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />
           <Routes>
               <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} />} />
               <Route path="/gaming" element={<CategoryFeedPage />} />

@@ -99,7 +99,6 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
           </Link>
         </div>
       )}
-
       <div style={{ padding: 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
         {Object.entries(NAV_SECTIONS).map(([sectionName, items]) => (
           <div key={sectionName} style={{ marginBottom: 'var(--space-6)' }}>

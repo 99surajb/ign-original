@@ -131,7 +131,7 @@ export default function ArticleDetailPage({ params }: ArticleDetailPageProps) {
             marginBottom: 'var(--space-3)',
           }}
         >
-          {article.category?.name || article.type}
+          {typeof article.category === 'string' ? article.category : article.category?.name || article.type}
         </div>
         <h1
           style={{
@@ -147,7 +147,7 @@ export default function ArticleDetailPage({ params }: ArticleDetailPageProps) {
           {article.title}
         </h1>
         <div style={{ display: 'flex', gap: 'var(--space-4)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-6)' }}>
-          <span>{article.author?.displayName || 'Staff'}</span>
+          <span>{typeof article.author === 'string' ? article.author : article.author?.displayName || 'Staff'}</span>
           <span>•</span>
           <span>{formattedDate}</span>
           {article.readingTimeMin && (

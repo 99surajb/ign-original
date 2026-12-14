@@ -1,13 +1,17 @@
 [
   {
     "route": "/",
-    "status": "PASS",
-    "errors": [],
-    "has404": false,
-    "emptyList": false,
+    "status": "FAIL",
+    "errors": [
+      "1 broken image(s)",
+      "Article page headline is empty",
+      "Game page headline is empty"
+    ],
     "consoleErrors": [],
-    "brokenImages": [],
     "uncaughtErrors": [],
+    "brokenImages": [
+      "https://sm.ign.com/t/ign_in/video/g/gta-6-how-/gta-6-how-to-make-jason-and-lucia-drive-separate-cars_c19g.280.jpg"
+    ],
     "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_.png"
   }
 ]

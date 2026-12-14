@@ -24,7 +24,12 @@ const menuSvg = (
   </svg>
 );
 
-export function Header() {
+interface HeaderProps {
+  sidebarOpen: boolean;
+  onToggle: () => void;
+}
+
+export function Header({ sidebarOpen, onToggle }: HeaderProps) {
   const { user, logout, isAdminOrEditor } = useAuth();
   const [isMobileOpen, setIsMobileOpen] = React.useState(false);
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
@@ -46,10 +51,10 @@ export function Header() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
           <IconButton
             icon={menuSvg}
-            label="Open menu"
+            label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
             variant="ghost"
             size="sm"
-            onClick={() => setIsMobileOpen(true)}
+            onClick={onToggle}
             style={{ display: 'flex', alignItems: 'center' }}
           />
           <BrandLogo />

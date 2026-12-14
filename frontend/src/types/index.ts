@@ -41,6 +41,7 @@ export interface Video {
   hlsManifestUrl?: string;
   mp4FallbackUrl?: string;
   posterImageUrl?: string;
+  videoId?: string;
   author: User;
   category: Category;
   publishedAt: string;
