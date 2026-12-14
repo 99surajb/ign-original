@@ -1,0 +1,117 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { BrandLogo } from './BrandLogo';
+import { PrimaryNavigation } from './PrimaryNavigation';
+import { MobileNavigation } from './MobileNavigation';
+import { SearchPanel } from './SearchPanel';
+import { UserMenu } from './UserMenu';
+import { IconButton } from '../ui/IconButton';
+import { Button } from '../ui/Button';
+import { useAuth } from '@/context/AuthContext';
+
+const searchSvg = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <circle cx="11" cy="11" r="8" />
+    <path d="M21 21l-4.35-4.35" />
+  </svg>
+);
+
+const menuSvg = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <line x1="3" y1="12" x2="21" y2="12" />
+    <line x1="3" y1="6" x2="21" y2="6" />
+    <line x1="3" y1="18" x2="21" y2="18" />
+  </svg>
+);
+
+export function Header() {
+  const { user, logout, isAdminOrEditor } = useAuth();
+  const [isMobileOpen, setIsMobileOpen] = React.useState(false);
+  const [isSearchOpen, setIsSearchOpen] = React.useState(false);
+  const isLoggedIn = !!user;
+
+  return (
+    <header
+      className="header"
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 'var(--z-sticky)',
+        backgroundColor: 'rgba(10, 10, 15, 0.9)',
+        backdropFilter: 'blur(12px)',
+        borderBottom: '1px solid var(--border-primary)',
+      }}
+    >
+      <div className="header-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--space-4) var(--space-8)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+          <IconButton
+            icon={menuSvg}
+            label="Open menu"
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsMobileOpen(true)}
+            style={{ display: 'flex', alignItems: 'center' }}
+          />
+          <BrandLogo />
+        </div>
+
+        <PrimaryNavigation />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+          <IconButton
+            icon={searchSvg}
+            label="Search"
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsSearchOpen(true)}
+            style={{ display: 'flex', alignItems: 'center' }}
+          />
+
+          {isLoggedIn ? (
+            <UserMenu
+              isAuthenticated={true}
+              onLogin={() => {}}
+              onLogout={() => {
+                logout();
+              }}
+              onProfile={() => {}}
+            />
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => {}}>
+              Sign In
+            </Button>
+          )}
+
+          {isAdminOrEditor && (
+            <Link
+              to="/admin"
+              style={{
+                marginLeft: 'var(--space-3)',
+                padding: 'var(--space-2) var(--space-4)',
+                fontSize: 'var(--text-sm)',
+                fontWeight: 'var(--font-weight-medium)',
+                color: 'var(--color-primary)',
+                textDecoration: 'none',
+                border: '1px solid var(--color-primary)',
+                borderRadius: 'var(--radius-lg)',
+              }}
+            >
+              Admin
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {isMobileOpen && <MobileNavigation isOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />}
+      {isSearchOpen && (
+        <SearchPanel
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          onSearch={() => {}}
+        />
+      )}
+    </header>
+  );
+}
+
+Header.displayName = 'Header';

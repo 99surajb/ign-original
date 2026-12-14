@@ -1,0 +1,212 @@
+[
+  {
+    "route": "/",
+    "viewport": "1920x1080",
+    "theme": "dark",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\__1920x1080_dark.png"
+  },
+  {
+    "route": "/",
+    "viewport": "1920x1080",
+    "theme": "light",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\__1920x1080_light.png"
+  },
+  {
+    "route": "/",
+    "viewport": "1280x800",
+    "theme": "dark",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\__1280x800_dark.png"
+  },
+  {
+    "route": "/",
+    "viewport": "1280x800",
+    "theme": "light",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\__1280x800_light.png"
+  },
+  {
+    "route": "/",
+    "viewport": "390x844",
+    "theme": "dark",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\__390x844_dark.png"
+  },
+  {
+    "route": "/",
+    "viewport": "390x844",
+    "theme": "light",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\__390x844_light.png"
+  },
+  {
+    "route": "/gaming",
+    "viewport": "1920x1080",
+    "theme": "dark",
+    "status": "FAIL",
+    "errors": [
+      "No content cards visible"
+    ],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_gaming_1920x1080_dark.png"
+  },
+  {
+    "route": "/gaming",
+    "viewport": "1920x1080",
+    "theme": "light",
+    "status": "FAIL",
+    "errors": [
+      "No content cards visible"
+    ],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_gaming_1920x1080_light.png"
+  },
+  {
+    "route": "/gaming",
+    "viewport": "1280x800",
+    "theme": "dark",
+    "status": "FAIL",
+    "errors": [
+      "No content cards visible"
+    ],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_gaming_1280x800_dark.png"
+  },
+  {
+    "route": "/gaming",
+    "viewport": "1280x800",
+    "theme": "light",
+    "status": "FAIL",
+    "errors": [
+      "No content cards visible"
+    ],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_gaming_1280x800_light.png"
+  },
+  {
+    "route": "/gaming",
+    "viewport": "390x844",
+    "theme": "dark",
+    "status": "FAIL",
+    "errors": [
+      "No content cards visible"
+    ],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_gaming_390x844_dark.png"
+  },
+  {
+    "route": "/gaming",
+    "viewport": "390x844",
+    "theme": "light",
+    "status": "FAIL",
+    "errors": [
+      "No content cards visible"
+    ],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_gaming_390x844_light.png"
+  },
+  {
+    "route": "/games",
+    "viewport": "1920x1080",
+    "theme": "dark",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_games_1920x1080_dark.png"
+  },
+  {
+    "route": "/games",
+    "viewport": "1920x1080",
+    "theme": "light",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_games_1920x1080_light.png"
+  },
+  {
+    "route": "/games",
+    "viewport": "1280x800",
+    "theme": "dark",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_games_1280x800_dark.png"
+  },
+  {
+    "route": "/games",
+    "viewport": "1280x800",
+    "theme": "light",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_games_1280x800_light.png"
+  },
+  {
+    "route": "/games",
+    "viewport": "390x844",
+    "theme": "dark",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_games_390x844_dark.png"
+  },
+  {
+    "route": "/games",
+    "viewport": "390x844",
+    "theme": "light",
+    "status": "PASS",
+    "errors": [],
+    "brokenImages": [],
+    "consoleErrors": [],
+    "uncaughtErrors": [],
+    "screenshot": "C:\\Users\\Suraj\\AppData\\Local\\hermes\\cache\\scratch\\task6-project-foundation\\ign-original\\frontend\\docs\\qa-screenshots\\_games_390x844_light.png"
+  }
+]

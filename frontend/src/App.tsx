@@ -1,0 +1,77 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Header } from './components/navigation/Header';
+import { Footer } from './components/navigation/Footer';
+import { AuthProvider } from './context/AuthContext';
+import { ProtectedRoute } from './components/navigation/ProtectedRoute';
+import HomePage from './pages/HomePage';
+import CategoryFeedPage from './pages/CategoryFeedPage';
+import GamesDirectoryPage from './pages/GamesDirectoryPage';
+import GameDetailPage from './pages/GameDetailPage';
+import ArticleDetailPage from './pages/ArticleDetailPage';
+import VideosPage from './pages/VideosPage';
+import NotFoundPage from './pages/NotFoundPage';
+import ArticlePage from './pages/ArticlePage';
+import CategoryPage from './pages/CategoryPage';
+import SearchPage from './pages/SearchPage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
+import AdminContentPage from './pages/AdminContentPage';
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <div className="app">
+          <Header />
+          <Routes>
+              <Route path="/" element={<HomePage />} />
+              {/* Category feeds — direct category routes */}
+              <Route path="/gaming" element={<CategoryFeedPage />} />
+              <Route path="/anime" element={<CategoryFeedPage />} />
+              <Route path="/esports" element={<CategoryFeedPage />} />
+              <Route path="/tech" element={<CategoryFeedPage />} />
+              <Route path="/reviews" element={<CategoryFeedPage />} />
+              <Route path="/guides" element={<CategoryFeedPage />} />
+              <Route path="/tv" element={<CategoryFeedPage />} />
+              <Route path="/movies" element={<CategoryFeedPage />} />
+              <Route path="/comics" element={<CategoryFeedPage />} />
+              {/* Games */}
+              <Route path="/games" element={<GamesDirectoryPage />} />
+              <Route path="/games/:slug" element={<GameDetailPage />} />
+              {/* Articles / Reviews */}
+              <Route path="/articles/:slug" element={<ArticleDetailPage />} />
+              <Route path="/reviews/:slug" element={<ArticleDetailPage />} />
+              {/* Legacy / alias routes */}
+              <Route path="/videos" element={<VideosPage />} />
+              <Route path="/article/:slug" element={<ArticlePage />} />
+              <Route path="/category/:slug" element={<CategoryPage />} />
+              <Route path="/search" element={<SearchPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/content"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminContentPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          <Footer />
+        </div>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

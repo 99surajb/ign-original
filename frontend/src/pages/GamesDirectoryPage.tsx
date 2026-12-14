@@ -1,0 +1,249 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AppShell } from '@/components/layout/AppShell';
+import { api } from '@/lib/api';
+import type { NormalizedGame } from '@/lib/types';
+import { Button } from '@/components/ui/Button';
+import { LoadingSpinner, ErrorState } from '@/components';
+
+const PLATFORMS = ['PC', 'PlayStation 5', 'Xbox Series X|S', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'];
+const GENRES = ['Action', 'Adventure', 'RPG', 'Shooter', 'Strategy', 'Sports', 'Racing', 'Indie'];
+
+interface GamesDirectoryPageProps {
+  searchParams?: { [key: string]: string | string[] | undefined };
+}
+
+export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageProps) {
+  const [games, setGames] = useState<NormalizedGame[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [platformFilter, setPlatformFilter] = useState<string>('all');
+  const [genreFilter, setGenreFilter] = useState<string>('all');
+
+  const q = typeof searchParams?.q === 'string' ? searchParams.q : '';
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadData() {
+      try {
+        setLoading(true);
+        const initialQ = q || searchQuery;
+        const res = await api.getGames({
+          search: initialQ || undefined,
+          limit: 40,
+        });
+        if (mounted) {
+          setGames(res.data);
+          setError(null);
+        }
+      } catch (err: any) {
+        if (mounted) {
+          setError(err.message || 'Failed to load games');
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+    loadData();
+    return () => {
+      mounted = false;
+    };
+  }, [q, searchQuery, platformFilter, genreFilter]);
+
+  const filteredGames = games.filter((game) => {
+    const matchesSearch = !searchQuery ||
+      game.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesPlatform = platformFilter === 'all' ||
+      (game.platforms && game.platforms.some((p) => p.toLowerCase().includes(platformFilter.toLowerCase())));
+    const matchesGenre = genreFilter === 'all' ||
+      (game.genres && game.genres.some((g) => g.toLowerCase().includes(genreFilter.toLowerCase())));
+    return matchesSearch && matchesPlatform && matchesGenre;
+  });
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
+          <LoadingSpinner size="lg" label="Loading games..." />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <AppShell>
+        <ErrorState title="Error loading games" description={error} />
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell>
+      <section className="games-directory" style={{ marginBottom: 'var(--space-10)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+            <input
+              type="text"
+              placeholder="Search games…"
+              defaultValue={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{
+                flex: 1,
+                padding: 'var(--space-3) var(--space-4)',
+                fontSize: 'var(--text-base)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-lg)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <Button variant="secondary" size="sm" onClick={() => setSearchQuery('')}>
+              Clear
+            </Button>
+          </div>
+          <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
+            <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginRight: 'var(--space-2)' }}>
+              Platform
+            </label>
+            <select
+              value={platformFilter}
+              onChange={(e) => setPlatformFilter(e.target.value)}
+              style={{
+                padding: 'var(--space-2) var(--space-3)',
+                fontSize: 'var(--text-sm)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-md)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <option value="all">All Platforms</option>
+              {PLATFORMS.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+            <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginLeft: 'var(--space-4)', marginRight: 'var(--space-2)' }}>
+              Genre
+            </label>
+            <select
+              value={genreFilter}
+              onChange={(e) => setGenreFilter(e.target.value)}
+              style={{
+                padding: 'var(--space-2) var(--space-3)',
+                fontSize: 'var(--text-sm)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-md)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <option value="all">All Genres</option>
+              {GENRES.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
+            {filteredGames.length} games found
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
+          {filteredGames.map((game, index) => (
+            <article
+              key={`game-${game.slug || index}`}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-xl)',
+                overflow: 'hidden',
+                height: '100%',
+                transition: 'all var(--transition-base)',
+              }}
+            >
+              <div
+                className="game-cover"
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: '260px',
+                  backgroundColor: 'var(--bg-tertiary)',
+                  border: '1px solid var(--border-primary)',
+                  borderRadius: 'var(--radius-lg)',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: 'var(--space-2)',
+                    left: 'var(--space-2)',
+                    backgroundColor: 'rgba(10, 10, 15, 0.8)',
+                    color: '#ffffff',
+                    fontSize: 'var(--text-xs)',
+                    padding: 'var(--space-0) var(--space-1.5)',
+                    borderRadius: 'var(--radius-md)',
+                  }}
+                >
+                  COVER
+                </span>
+              </div>
+              <div style={{ padding: 'var(--space-3)', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                {game.genres?.slice(0, 1) && (
+                  <span
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      fontWeight: 'var(--font-weight-semibold)',
+                      color: 'var(--color-primary)',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                      marginBottom: 'var(--space-1)',
+                      display: 'block',
+                    }}
+                  >
+                    {game.genres[0]}
+                  </span>
+                )}
+                <Link
+                  to={`/games/${game.slug}`}
+                  style={{
+                    fontSize: 'var(--text-base)',
+                    fontWeight: 'var(--font-weight-bold)',
+                    color: 'var(--text-primary)',
+                    textDecoration: 'none',
+                    marginBottom: 'var(--space-1)',
+                    lineHeight: 'var(--text-base-line-height)',
+                    display: '-webkit-box',
+                    WebkitLineClamp: 1,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {game.title}
+                </Link>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-2)' }}>
+                  {game.platforms?.join(' • ') || 'Multiplatform'}
+                </div>
+                <div style={{ marginTop: 'auto', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-secondary)' }}>
+                  {game.rating ? game.rating.toFixed(1) : 'TBA'}
+                </div>
+              </div>
+            </article>
+          ))}
+          {filteredGames.length === 0 && (
+            <div style={{ gridColumn: '1 / -1', color: 'var(--text-muted)', fontSize: 'var(--text-sm)', padding: 'var(--space-8)', textAlign: 'center' }}>
+              No games found matching your criteria.
+            </div>
+          )}
+        </div>
+      </section>
+    </AppShell>
+  );
+}

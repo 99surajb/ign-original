@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: ign-original-postgres
+    environment:
+      POSTGRES_USER: ign_dev_user
+      POSTGRES_PASSWORD: change_me
+      POSTGRES_DB: ign_original_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ign_dev_user -d ign_original_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

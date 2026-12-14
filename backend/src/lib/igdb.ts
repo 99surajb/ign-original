@@ -1,0 +1,235 @@
+const IGDB_BASE_URL = 'https://api.igdb.com/v4';
+const TWITCH_TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
+
+// Max 4 requests per second => 250 ms minimum interval between IGDB calls.
+const RATE_LIMIT_INTERVAL_MS = 250;
+let lastRequestTime = 0;
+let rateLock = Promise.resolve();
+
+export interface IGDBGame {
+  id: number;
+  name: string;
+  slug: string;
+  summary?: string;
+  first_release_date?: number;
+  rating?: number;
+  aggregated_rating?: number;
+  cover?: { image_id: string };
+  screenshots?: Array<{ image_id: string }>;
+  genres?: Array<{ name: string }>;
+  platforms?: Array<{ name: string }>;
+}
+
+interface IGDBAccessToken {
+  access_token: string;
+  expires_in: number;
+  token_type: string;
+}
+
+let cachedToken: { token: string; expiresAt: number } | null = null;
+
+async function getTwitchAccessToken(): Promise<string | null> {
+  const clientId = process.env.TWITCH_CLIENT_ID;
+  const clientSecret = process.env.TWITCH_CLIENT_SECRET;
+
+  if (!clientId || !clientSecret) {
+    return null;
+  }
+
+  // Return cached token if still valid
+  if (cachedToken && Date.now() < cachedToken.expiresAt) {
+    return cachedToken.token;
+  }
+
+  try {
+    const response = await fetch(TWITCH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'client_credentials',
+      }),
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = (await response.json()) as IGDBAccessToken;
+    cachedToken = {
+      token: data.access_token,
+      expiresAt: Date.now() + (data.expires_in * 1000) - 60000, // 1 minute buffer
+    };
+
+    return cachedToken.token;
+  } catch {
+    return null;
+  }
+}
+
+// Serve IGDB calls through a throttle so we never exceed 4 req/sec.
+async function rateLimited<T>(fn: () => Promise<T>): Promise<T> {
+  const wait = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, RATE_LIMIT_INTERVAL_MS));
+
+  rateLock = rateLock.then(async () => {
+    const now = Date.now();
+    const waitMs = Math.max(0, RATE_LIMIT_INTERVAL_MS - (now - lastRequestTime));
+    if (waitMs > 0) {
+      await wait();
+    }
+    lastRequestTime = Date.now();
+  });
+
+  await rateLock;
+  return fn();
+}
+
+export function buildIGDBImageUrl(image_id: string, kind: 'cover' | 'screenshot' = 'cover'): string {
+  const size = kind === 'cover' ? 't_cover_big' : 't_screenshot_big';
+  return `https://images.igdb.com/igdb/image/upload/${size}/${image_id}.jpg`;
+}
+
+function apicalypseEscape(query: string): string {
+  return query.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+const IGDB_FIELDS =
+  'fields name,slug,summary,first_release_date,rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name;';
+
+async function callIGDB(endpoint: string, body: string, ttlMinutes = 60): Promise<any[]> {
+  const { pool } = await import('./db');
+  const cacheKey = `${endpoint}:${body}`;
+
+  // 1. Serve from PostgreSQL cache if a fresh row exists.
+  try {
+    const { rows } = await pool.query(
+      `SELECT data FROM igdb_cache
+       WHERE endpoint = $1 AND key = $2 AND expires_at > NOW()`,
+      [endpoint, cacheKey]
+    );
+    if (rows.length > 0) {
+      return rows[0].data;
+    }
+  } catch {
+    // Cache miss on any DB error — fall through to live IGDB.
+  }
+
+  // 2. Live IGDB request (rate limited, with auto-refreshed Twitch token).
+  const token = await getTwitchAccessToken();
+  if (!token) {
+    throw new Error('IGDB credentials not configured');
+  }
+
+  let data: any[] = [];
+  await rateLimited(async () => {
+    const response = await fetch(`${IGDB_BASE_URL}/${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Client-ID': process.env.TWITCH_CLIENT_ID || '',
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+      body,
+    });
+
+    if (!response.ok) {
+      return;
+    }
+
+    data = (await response.json()) as any[];
+  });
+
+  // 3. Write back to PostgreSQL cache: expires_at = NOW() + ($3 * interval '1 minute').
+  try {
+    await pool.query(
+      `INSERT INTO igdb_cache (endpoint, key, data, expires_at)
+       VALUES ($1, $2, $4, NOW() + ($3 * interval '1 minute'))
+       ON CONFLICT (endpoint, key) DO UPDATE
+         SET data = EXCLUDED.data,
+             expires_at = EXCLUDED.expires_at`,
+      [endpoint, cacheKey, ttlMinutes, JSON.stringify(data)]
+    );
+  } catch {
+    // Cache write failure must not fail the request.
+  }
+
+  return data;
+}
+
+export async function fetchGamesFromIGDB(
+  query: string = '',
+  limit: number = 20,
+  offset: number = 0,
+): Promise<IGDBGame[]> {
+  const hasSearch = query.trim().length > 0;
+  const clauses: string[] = [IGDB_FIELDS, `limit ${limit};`, `offset ${offset};`];
+  if (hasSearch) {
+    // IGDB v4 rejects `sort` together with `search`.
+    clauses.unshift(`search "${apicalypseEscape(query)}";`);
+  } else {
+    clauses.push('sort first_release_date desc;');
+  }
+
+  return callIGDB('games', clauses.join(' '));
+}
+
+export async function fetchGameFromIGDBBySlug(slug: string): Promise<IGDBGame | null> {
+  const body = `${IGDB_FIELDS} where slug = "${slug}"; limit 1;`;
+  const results = await callIGDB('games', body);
+  return results[0] || null;
+}
+
+export async function fetchGamesFiltered(
+  filter: string = '',
+  sort: string = 'sort first_release_date desc;',
+  limit: number = 20,
+  offset: number = 0,
+): Promise<IGDBGame[]> {
+  const clauses: string[] = [IGDB_FIELDS, `limit ${limit};`, `offset ${offset};`];
+  if (filter.trim().length > 0) {
+    clauses.unshift(`${filter};`);
+  }
+  clauses.push(sort);
+  return callIGDB('games', clauses.join(' '));
+}
+
+export async function searchGamesFromIGDB(
+  query: string,
+  limit: number = 20,
+): Promise<IGDBGame[]> {
+  return fetchGamesFromIGDB(query, limit);
+}
+
+export function normalizeIGDBGame(game: IGDBGame): {
+  title: string;
+  slug: string;
+  excerpt?: string;
+  releaseDate?: Date;
+  rating?: number;
+  aggregatedRating?: number;
+  coverImageUrl?: string;
+  screenshotImageUrls?: string[];
+  genres?: string[];
+  platforms?: string[];
+} {
+  return {
+    title: game.name,
+    slug: game.slug,
+    excerpt: game.summary?.slice(0, 200),
+    releaseDate: game.first_release_date
+      ? new Date(game.first_release_date * 1000)
+      : undefined,
+    rating: game.rating,
+    aggregatedRating: game.aggregated_rating,
+    coverImageUrl: game.cover?.image_id
+      ? buildIGDBImageUrl(game.cover.image_id, 'cover')
+      : undefined,
+    screenshotImageUrls: game.screenshots?.map((s) =>
+      buildIGDBImageUrl(s.image_id, 'screenshot'),
+    ),
+    genres: game.genres?.map((g) => g.name),
+    platforms: game.platforms?.map((p) => p.name),
+  };
+}

@@ -1,0 +1,373 @@
+/**
+ * Zero-cost RSS feed fetcher for gaming news.
+ * Uses native fetch + regex-based XML parsing (no external dependencies).
+ * Fetches from IGN India / IGN feeds and deduplicates into content_items.
+ */
+
+import { db, pool } from './db';
+import { contentItems, categories } from '../db/schema';
+import { eq, and } from 'drizzle-orm';
+import {
+  fetchGamesFiltered,
+  buildIGDBImageUrl,
+} from './igdb';
+
+const ADMIN_USER_ID = '11111111-1111-1111-1111-111111111111';
+
+export interface RSSFeedItem {
+  title: string;
+  link: string;
+  description?: string;
+  pubDate?: string;
+  guid?: string;
+  imageUrl?: string;
+}
+
+export interface RSSFeedSource {
+  name: string;
+  url: string;
+  category: string;
+}
+
+/**
+ * Public gaming RSS feeds — IGN India / IGN first, then fallbacks.
+ */
+export const RSS_FEEDS: RSSFeedSource[] = [
+  { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
+  { name: 'IGN', url: 'https://feeds.feedburner.com/ign/all', category: 'gaming' },
+  { name: 'IGN Games', url: 'https://feeds.feedburner.com/ign/games-all', category: 'gaming' },
+  { name: 'IGN Reviews', url: 'https://feeds.feedburner.com/ign/reviews', category: 'gaming' },
+];
+
+/**
+ * Decode all common HTML entities: named, decimal, and hex numeric.
+ */
+function decodeHTMLEntities(text: string): string {
+  if (!text) return '';
+  return text
+    // Named entities
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&copy;/g, '©')
+    .replace(/&reg;/g, '®')
+    .replace(/&trade;/g, '™')
+    .replace(/&mdash;/g, '—')
+    .replace(/&ndash;/g, '–')
+    .replace(/&hellip;/g, '…')
+    .replace(/&rsquo;/g, "'")
+    .replace(/&lsquo;/g, "'")
+    .replace(/&rdquo;/g, '"')
+    .replace(/&ldquo;/g, '"')
+    // Hex numeric entities: &#xHH;
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) =>
+      String.fromCodePoint(parseInt(hex, 16))
+    )
+    // Decimal numeric entities: &#NNN;
+    .replace(/&#(\d+);/g, (_m, dec) =>
+      String.fromCodePoint(parseInt(dec, 10))
+    );
+}
+
+/**
+ * Strip HTML tags and CDATA from a string, then decode entities.
+ */
+function stripHtml(html?: string): string {
+  if (!html) return '';
+  return decodeHTMLEntities(html)
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]*>/g, '')
+    .trim();
+}
+
+/**
+ * Extract all <item> blocks from RSS 2.0 XML.
+ */
+function extractItems(xml: string): string[] {
+  const items: string[] = [];
+  const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = itemRegex.exec(xml)) !== null) {
+    items.push(match[1]);
+  }
+  return items;
+}
+
+/**
+ * Extract a single tag's content from an item block.
+ */
+function extractTag(item: string, tag: string): string | undefined {
+  const regex = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const match = regex.exec(item);
+  if (!match) return undefined;
+  return stripHtml(match[1]);
+}
+
+/**
+ * Extract raw inner content of a tag (preserving markup for image parsing).
+ */
+function extractRawTag(item: string, tag: string): string | undefined {
+  const regex = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const match = regex.exec(item);
+  if (!match) return undefined;
+  return match[1];
+}
+
+/**
+ * Extract attribute value from a tag (e.g. url from media:content).
+ */
+function extractAttr(item: string, tag: string, attr: string): string | undefined {
+  const regex = new RegExp(`<${tag}\\b[^>]*\\s${attr}=[\"']([^\"']*)[\"']`, 'i');
+  const match = regex.exec(item);
+  return match ? match[1] : undefined;
+}
+
+/**
+ * Extract the best image URL from an RSS item block.
+ * Tries media:content, enclosure, content:encoded  tags, then og:image fetch.
+ */
+async function extractImageUrl(
+  item: string,
+  itemLink: string,
+): Promise<string | undefined> {
+  // 1. media:content url attribute
+  let img = extractAttr(item, 'media:content', 'url');
+  if (img && img.startsWith('http')) return img;
+
+  // 2. enclosure url attribute
+  img = extractAttr(item, 'enclosure', 'url');
+  if (img && img.startsWith('http') && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(img))
+    return img;
+
+  // 3. content:encoded  src
+  const encoded = extractRawTag(item, 'content:encoded');
+  if (encoded) {
+    const imgMatch = /<img[^>]+src=[\"']([^\"']+)[\"']/i.exec(encoded);
+    if (imgMatch && imgMatch[1].startsWith('http')) return imgMatch[1];
+  }
+
+  // 4. description  src
+  const descImgMatch = /<img[^>]+src=[\"']([^\"']+)[\"']/i.exec(item);
+  if (descImgMatch && descImgMatch[1].startsWith('http'))
+    return descImgMatch[1];
+
+  // 5. Fetch og:image from the article URL
+  try {
+    const res = await fetch(itemLink, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) {
+      const html = await res.text();
+      const ogMatch = /<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']/i.exec(html);
+      if (ogMatch && ogMatch[1].startsWith('http')) return ogMatch[1];
+    }
+  } catch {
+    // og:image fetch failed — fall through
+  }
+
+  return undefined;
+}
+
+/**
+ * Generate a URL-safe slug from a title.
+ */
+function slugify(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 120);
+}
+
+/**
+ * Parse a pubDate string into a Date. Falls back to now if unparseable.
+ */
+function parseDate(dateStr?: string): Date {
+  if (!dateStr) return new Date();
+  const d = new Date(dateStr);
+  return isNaN(d.getTime()) ? new Date() : d;
+}
+
+/**
+ * Ensure the new content_items columns exist (image_url, source_name, source_url).
+ * Runs ALTER TABLE IF NOT EXISTS via raw SQL so existing DBs are updated safely.
+ */
+async function ensureColumns(): Promise<void> {
+  await pool.query(`
+    ALTER TABLE content_items
+      ADD COLUMN IF NOT EXISTS image_url TEXT,
+      ADD COLUMN IF NOT EXISTS source_name TEXT,
+      ADD COLUMN IF NOT EXISTS source_url TEXT;
+  `);
+}
+
+/**
+ * Get a live IGDB cover URL to use as fallback for articles without images.
+ * Searches IGDB for a popular game with cover art.
+ */
+async function getIGDBCoverFallback(): Promise<string | null> {
+  try {
+    const results = await fetchGamesFiltered(
+      'where cover != null & total_rating_count > 10',
+      'sort total_rating_count desc;',
+      1,
+    );
+    if (results.length > 0 && results[0].cover?.image_id) {
+      return buildIGDBImageUrl(results[0].cover.image_id, 'cover');
+    }
+  } catch {
+    // IGDB unavailable — no fallback
+  }
+  return null;
+}
+
+/**
+ * Fetch and parse a single RSS feed, returning normalized items.
+ */
+async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
+  try {
+    const res = await fetch(source.url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
+        Accept: 'application/rss+xml, application/xml, text/xml',
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      console.warn(`RSS ${source.name}: HTTP ${res.status}`);
+      return [];
+    }
+    const xml = await res.text();
+    const items = extractItems(xml);
+    const results: RSSFeedItem[] = [];
+
+    // Pre-fetch one IGDB cover for fallback use across this feed
+    const igdbFallback = await getIGDBCoverFallback();
+
+    for (const item of items) {
+      const title = stripHtml(extractTag(item, 'title') || '');
+      const link = stripHtml(extractTag(item, 'link') || '');
+      const description = stripHtml(extractTag(item, 'description'));
+      const pubDate = extractTag(item, 'pubDate');
+      const guid =
+        extractTag(item, 'guid') ||
+        link;
+
+      if (!title || !link) continue;
+
+      // Extract image URL from the item
+      let imageUrl = await extractImageUrl(item, link);
+
+      // If still no image, attach a live IGDB cover fallback
+      if (!imageUrl || !imageUrl.startsWith('http')) {
+        imageUrl = igdbFallback || undefined;
+      }
+
+      results.push({
+        title,
+        link,
+        description,
+        pubDate,
+        guid,
+        imageUrl,
+      });
+    }
+
+    return results;
+  } catch (err: any) {
+    console.warn(`RSS ${source.name} failed: ${err.message}`);
+    return [];
+  }
+}
+
+/**
+ * Fetch all configured RSS feeds, deduplicate by canonical URL,
+ * and insert new articles into content_items.
+ */
+export async function fetchAndStoreRSSArticles(): Promise<{
+  fetched: number;
+  inserted: number;
+  skipped: number;
+  errors: string[];
+}> {
+  // Ensure new columns exist before inserting
+  await ensureColumns();
+
+  let fetched = 0;
+  let inserted = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+
+  // Ensure the gaming category exists
+  let [category] = await db
+    .select()
+    .from(categories)
+    .where(eq(categories.slug, 'gaming'))
+    .limit(1);
+  if (!category) {
+    const [newCat] = await db
+      .insert(categories)
+      .values({ slug: 'gaming', name: 'Gaming', sortOrder: 1 })
+      .returning();
+    category = newCat;
+  }
+
+  const gamingCatId = category.id;
+
+  for (const source of RSS_FEEDS) {
+    const items = await fetchFeed(source);
+    fetched += items.length;
+
+    for (const item of items) {
+      // Deduplicate: check if canonicalUrl already exists
+      const existing = await db
+        .select()
+        .from(contentItems)
+        .where(eq(contentItems.canonicalUrl, item.link))
+        .limit(1);
+
+      if (existing.length > 0) {
+        skipped++;
+        continue;
+      }
+
+      const slug = slugify(`${item.title}-${Date.now().toString(36).slice(-4)}`);
+      const publishedAt = parseDate(item.pubDate);
+      const excerpt = item.description ? item.description.slice(0, 300) : undefined;
+      const body = item.description || `Read more: ${item.link}`;
+
+      try {
+        await db.insert(contentItems).values({
+          slug,
+          type: 'article',
+          title: item.title,
+          excerpt,
+          body,
+          imageUrl: item.imageUrl,
+          authorId: ADMIN_USER_ID,
+          categoryId: gamingCatId,
+          status: 'published',
+          publishedAt,
+          featured: false,
+          readingTimeMin: Math.ceil((item.description?.length || 200) / 200),
+          canonicalUrl: item.link,
+          sourceName: source.name,
+          sourceUrl: item.link,
+        });
+        inserted++;
+      } catch (err: any) {
+        errors.push(`${source.name}: ${err.message}`);
+      }
+    }
+  }
+
+  return { fetched, inserted, skipped, errors };
+}
