@@ -493,14 +493,14 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     <img
                       src={item.imageUrl}
                       alt={item.title}
-                      className="tr-news-thumb"
+                      className="tr-news-thumb" style={{ width: "230px", height: "130px", flexShrink: 0, objectFit: "cover", borderRadius: "6px" }}
                       loading="lazy"
                       referrerPolicy="no-referrer"
                       style={{ width: '230px', height: '130px', flexShrink: 0, objectFit: 'cover', borderRadius: '6px' }}
                       onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
                     />
                   ) : (
-                    <img src={FALLBACK_IMAGE} alt={item.title} className="tr-news-thumb" loading="lazy" referrerPolicy="no-referrer" style={{ width: '230px', height: '130px', flexShrink: 0, objectFit: 'cover', borderRadius: '6px' }} />
+                    <img src={FALLBACK_IMAGE} alt={item.title} className="tr-news-thumb" style={{ width: "230px", height: "130px", flexShrink: 0, objectFit: "cover", borderRadius: "6px" }} loading="lazy" referrerPolicy="no-referrer" style={{ width: '230px', height: '130px', flexShrink: 0, objectFit: 'cover', borderRadius: '6px' }} />
                   )}
                   <div className="tr-news-body" style={{ padding: 'var(--space-2)', display: 'flex', flexDirection: 'column' }}>
                     {item.category && (

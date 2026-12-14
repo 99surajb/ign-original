@@ -20,15 +20,24 @@ import { z } from 'zod';
 import {
   fetchGamesFromIGDB,
   fetchGamesFiltered,
-  fetchGameFromIGDBBySlug,
   normalizeIGDBGame,
   IGDBGame,
-  buildIGDBImageUrl,
+  fetchIGDBVideos,
+  searchGamesFromIGDB,
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
 import { fetchAndStoreYouTubeTrailers } from './lib/youtube-rss';
 
 dotenv.config();
+
+// Helper: slugify a title
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
 
 // ============================================================
 // LOAD & NORMALIZE SCRAPED IGN ARTICLES ON STARTUP
@@ -37,8 +46,11 @@ let articleStore = new Map<string, any>(); // keyed by slug
 
 function deriveSlugFromUrl(url: string | undefined): string | undefined {
   if (!url) return undefined;
-  const match = url.match(/\/([^\/]+)\/[^\/]+$/);
-  return match ? match[1] : undefined;
+  try {
+    return new URL(url).pathname.split('/').filter(Boolean).pop();
+  } catch (e: any) {
+    return slugify(url || 'article');
+  }
 }
 
 function generateScoreForReview(title: string, url: string | undefined): number | undefined {
@@ -62,16 +74,18 @@ try {
   const rawArticles = JSON.parse(articlesRaw);
   scrapedArticles = rawArticles.map((a: any) => {
     const slug = deriveSlugFromUrl(a.url) || slugify(a.title || `article-${Math.random()}`);
+    const bodyText = decodeHTMLEntities(a.body || '');
     const excerpt = a.excerpt && a.excerpt.trim().length > 0
       ? a.excerpt.trim()
-      : (a.body || '').replace(/\s+/g, ' ').trim().slice(0, 165) + '...';
+      : (bodyText.replace(/\s+/g, ' ').trim().slice(0, 165) + '...');
     const isReview = a.category === 'review' || /review/i.test(a.title || '') || /review/i.test(a.url || '');
+    const score = isReview ? generateScoreForReview(a.title || '', a.url) : undefined;
     return {
       id: a.id || `scraped-${slug}`,
       slug,
       title: decodeHTMLEntities(a.title || 'Untitled'),
       excerpt,
-      body: decodeHTMLEntities(a.body || a.excerpt || ''),
+      body: bodyText,
       category: a.category || 'Gaming',
       imageUrl: proxyImageUrl(a.imageUrl, decodeHTMLEntities(a.title || 'Untitled'), 'wide'),
       publishedAt: a.publishedAt || new Date().toISOString(),
@@ -79,12 +93,48 @@ try {
       sourceName: 'IGN India',
       sourceUrl: a.url || null,
       type: a.type || 'article',
-      score: generateScoreForReview(a.title || '', a.url),
+      hasFullBody: bodyText.trim().length > 100,
+      score,
     };
   });
   console.log(`Loaded and normalized ${scrapedArticles.length} scraped articles from ign-everything`);
 } catch (e) {
   console.warn('Could not load articles-complete.json:', e.message);
+}
+
+// Load IGDB scraped sections into scrapedGames
+let scrapedGames: any[] = [];
+try {
+  const igdbRaw = fs.readFileSync('D:/scraped_sites/igdb-everything/igdb-sections.json', 'utf-8');
+  const igdbData = JSON.parse(igdbRaw);
+  const items = igdbData.items || [];
+  scrapedGames = items.map((g: any) => {
+    let title = g.title || '';
+    title = title.replace(/^(Cover of |Play )/i, '').replace(/ demo\.$/i, '').trim();
+    return {
+      id: g.slug || slugify(title),
+      slug: g.slug || slugify(title),
+      title,
+      excerpt: '',
+      body: '',
+      category: 'Gaming',
+      imageUrl: g.localImage ? g.localImage.replace('./images/', '/igdb-images/') : undefined,
+      coverImageUrl: g.localImage ? g.localImage.replace('./images/', '/igdb-images/') : undefined,
+      publishedAt: null,
+      author: 'IGN India Staff',
+      sourceName: 'IGN India',
+      sourceUrl: g.url || null,
+      type: 'game',
+      rating: undefined,
+      genres: [],
+      platforms: [],
+      screenshots: [],
+      videoId: null,
+    };
+  });
+  console.log(`Loaded ${scrapedGames.length} scraped games from igdb-sections`);
+} catch (e) {
+  console.warn('Could not load igdb-sections.json:', e.message);
 }
 
 // Build articleStore Map keyed by slug
@@ -351,10 +401,7 @@ function findArticleBySlugStore(slug: string): any {
   );
 }
 
-// Helper: ensure image URL is never null
-function ensureImageUrl(item: any): string {
-  return item.imageUrl || `/scraped-images/img_${((item.id || Math.random()) % 50) + 1}.jpg` || '/scraped-images/img_01.jpg';
-}
+
 
 // Decode HTML entities
 function decodeHTMLEntities(text: string): string {
@@ -375,11 +422,6 @@ const PORT = process.env.PORT || 3000;
 // ============================================================
 // STATIC FILE SERVING — Scraped image directories
 // ============================================================
-const IGN_IMAGES_DIR = 'D:/scraped_sites/ign-everything/images';
-const IGDB_IMAGES_DIR = 'D:/scraped_sites/igdb-everything/images';
-app.use('/scraped-images', express.static(IGN_IMAGES_DIR));
-app.use('/igdb-images', express.static(IGDB_IMAGES_DIR));
-
 // ============================================================
 // IMAGE PROXY — server-side fetch with SVG fallback
 // ============================================================
@@ -407,7 +449,19 @@ function generateSvgFallback(title: string, type: 'wide' | 'cover'): string {
   </svg>`;
 }
 
+const ALLOWED_IMAGE_HOSTS = ['ign.com', 'igdb.com', 'ytimg.com', 'opencritic.com', 'googleusercontent.com'];
+
+function isAllowedImageHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return ALLOWED_IMAGE_HOSTS.some((h) => host === h || host.endsWith('.' + h));
+  } catch (e: any) {
+    return false;
+  }
+}
+
 async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  if (!isAllowedImageHost(url)) return null;
   try {
     const res = await fetch(url, {
       headers: {
@@ -415,6 +469,7 @@ async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentT
         'Referer': 'https://in.ign.com/',
         'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
       },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok || res.status !== 200) return null;
     const arrayBuffer = await res.arrayBuffer();
@@ -422,7 +477,7 @@ async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentT
     if (buffer.length < 500) return null;
     const contentType = res.headers.get('content-type') || 'image/jpeg';
     return { buffer, contentType };
-  } catch {
+  } catch (e: any) {
     return null;
   }
 }
@@ -479,6 +534,47 @@ function proxyImageUrl(url: string | undefined, title: string, type: 'wide' | 'c
   // If it's already a local path or our proxy, return as-is
   if (url.startsWith('/') || url.startsWith('/api/v1/img')) return url;
   return `/api/v1/img?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&type=${type}`;
+}
+
+// ============================================================
+// DYNAMIC LOCAL IMAGE CATALOGS
+// ============================================================
+let IGN_LOCAL_IMAGES: string[] = [];
+let IGDB_LOCAL_IMAGES: string[] = [];
+
+try {
+  IGN_LOCAL_IMAGES = fs.readdirSync(path.resolve('public/scraped-images')).filter((f) =>
+    f.match(/\.(jpg|jpeg|png|webp)$/i)
+  );
+  console.log(`Loaded ${IGN_LOCAL_IMAGES.length} local IGN images`);
+} catch (e) {
+  console.warn('Could not read public/scraped-images:', e.message);
+}
+
+try {
+  IGDB_LOCAL_IMAGES = fs.readdirSync('D:/scraped_sites/igdb-everything/images').filter((f) =>
+    f.match(/\.(jpg|jpeg|png|webp)$/i)
+  );
+  console.log(`Loaded ${IGDB_LOCAL_IMAGES.length} local IGDB images`);
+} catch (e) {
+  console.warn('Could not read D:/scraped_sites/igdb-everything/images:', e.message);
+}
+
+function deterministicLocalImage(slugOrTitle: string | undefined, catalog: string[]): string {
+  if (!catalog.length) return '/scraped-images/img_01.jpg';
+  const input = (slugOrTitle || 'default');
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = ((hash << 5) - hash + input.charCodeAt(i)) | 0;
+  }
+  const idx = Math.abs(hash) % catalog.length;
+  return catalog[idx];
+}
+
+function ensureImageUrl(item: any): string {
+  return item.imageUrl
+    || deterministicLocalImage(item.slug || item.title, IGN_LOCAL_IMAGES)
+    || '/scraped-images/img_01.jpg';
 }
 const JWT_SECRET = process.env.JWT_SECRET || 'change_me_to_a_strong_random_string_at_least_32_chars';
 const JWT_EXPIRES_IN = '7d';
@@ -584,7 +680,7 @@ function generateToken(userId: string): string {
 function verifyToken(token: string): { userId: string } | null {
   try {
     return jwt.verify(token, JWT_SECRET) as { userId: string };
-  } catch {
+  } catch (e: any) {
     return null;
   }
 }
@@ -623,7 +719,8 @@ async function requireAdmin(req: express.Request, res: express.Response, next: e
 // Middleware
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173', credentials: true }));
 app.use(express.json());
-app.use('/scraped-images', express.static('public/scraped-images'));
+app.use('/scraped-images', express.static(path.resolve('public/scraped-images')));
+app.use('/igdb-images', express.static('D:/scraped_sites/igdb-everything/images'));
 
 // Health endpoint
 app.get('/api/v1/health', (_req, res) => {
@@ -1014,17 +1111,12 @@ app.get('/api/v1/content', async (req, res) => {
 
     const conditions = [eq(contentItems.status, 'published')];
     if (category) {
-      // Resolve category slug to UUID
       const [cat] = await db.select()
         .from(categories)
         .where(eq(categories.slug, category as string))
         .limit(1);
       if (cat) {
         conditions.push(eq(contentItems.categoryId, cat.id));
-      } else {
-        // Category slug not found — return empty results
-        res.json({ data: [], meta: { page: pageNum, limit: limitNum, total: 0, totalPages: 0 } });
-        return;
       }
     }
 
@@ -1039,6 +1131,23 @@ app.get('/api/v1/content', async (req, res) => {
     ]);
 
     const total = Number((totalResult[0] as any).count);
+
+    if (category) {
+      const storeItems = Array.from(articleStore.values()).filter((a: any) => {
+        const catMatch = typeof a.category === 'string' ? a.category.toLowerCase().includes(String(category).toLowerCase()) : false;
+        const titleMatch = typeof a.title === 'string' ? a.title.toLowerCase().includes(String(category).toLowerCase()) : false;
+        const slugMatch = typeof a.slug === 'string' ? a.slug.toLowerCase().includes(String(category).toLowerCase()) : false;
+        return catMatch || titleMatch || slugMatch;
+      });
+      const dbSlugs = new Set(items.map((i: any) => i.slug));
+      const merged = [...items, ...storeItems.filter((a: any) => !dbSlugs.has(a.slug))];
+      res.json({
+        data: merged.slice(offset, offset + limitNum),
+        meta: { page: pageNum, limit: limitNum, total: merged.length, totalPages: Math.ceil(merged.length / limitNum) },
+      });
+      return;
+    }
+
     res.json({
       data: items,
       meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) },
@@ -1048,7 +1157,15 @@ app.get('/api/v1/content', async (req, res) => {
   }
 });
 
+app.get('/api/v1/articles/:slug', async (req, res) => {
+  return handleContentDetail(req, res);
+});
+
 app.get('/api/v1/content/:slug', async (req, res) => {
+  return handleContentDetail(req, res);
+});
+
+async function handleContentDetail(req: express.Request, res: express.Response) {
   try {
     const [item] = await db.select()
       .from(contentItems)
@@ -1077,13 +1194,38 @@ app.get('/api/v1/content/:slug', async (req, res) => {
     // Fallback: search scraped articles by slug, id, or normalized title
     const scraped = findArticleBySlugStore(req.params.slug);
     if (scraped) {
+      let body = decodeHTMLEntities(scraped.body || scraped.excerpt || '');
+      if (!body.trim() && scraped.sourceUrl) {
+        try {
+          const srcRes = await fetch(scraped.sourceUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+            },
+            signal: AbortSignal.timeout(8000),
+          });
+          if (srcRes.ok) {
+            const html = await srcRes.text();
+            const pMatches = html.match(/<p[^>]*>([\s\S]*?)<\/p>/gi);
+            if (pMatches && pMatches.length > 0) {
+              body = pMatches.map((p) => p.replace(/<[^>]*>/g, '').trim()).filter(Boolean).join('\n\n');
+            } else {
+              const metaMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i);
+              if (metaMatch) body = metaMatch[1];
+            }
+            const updated = { ...scraped, body };
+            articleStore.set(scraped.slug, updated);
+          }
+        } catch (e: any) {
+          // Ignore fetch errors
+        }
+      }
       return res.json({
         data: {
           id: scraped.id,
           title: decodeHTMLEntities(scraped.title || 'Untitled'),
           slug: scraped.slug || slugify(scraped.title || ''),
           excerpt: decodeHTMLEntities(scraped.excerpt || scraped.body?.slice(0, 200) || ''),
-          body: decodeHTMLEntities(scraped.body || scraped.excerpt || ''),
+          body,
           imageUrl: ensureImageUrl(scraped),
           publishedAt: scraped.publishedAt || new Date().toISOString(),
           author: 'IGN India Staff',
@@ -1098,7 +1240,7 @@ app.get('/api/v1/content/:slug', async (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
-});
+}
 
 app.post('/api/v1/admin/content', authenticate, requireAdmin, async (req, res) => {
   try {
@@ -1156,7 +1298,34 @@ app.delete('/api/v1/admin/content/:id', authenticate, requireAdmin, async (req, 
 
 app.get('/api/v1/videos', async (_req, res) => {
   try {
-    const all = await db.select().from(videos).orderBy(desc(videos.createdAt));
+    const [dbVideos, ytVideos, igdbVideos] = await Promise.allSettled([
+      db.select().from(videos).orderBy(desc(videos.createdAt)),
+      fetchYouTubeFeeds(),
+      fetchIGDBVideos(),
+    ]);
+    const dbList = dbVideos.status === 'fulfilled' ? dbVideos.value : [];
+    const ytList = ytVideos.status === 'fulfilled' ? ytVideos.value : [];
+    const igdbList = igdbVideos.status === 'fulfilled' ? igdbVideos.value : [];
+    const all = [
+      ...dbList.map((v: any) => ({
+        id: v.id,
+        videoId: v.posterImageUrl?.match(/vi\/([a-zA-Z0-9_-]{11})/)?.[1] || v.slug,
+        title: v.title,
+        description: v.description,
+        posterImageUrl: v.posterImageUrl,
+        publishedAt: v.publishedAt,
+        coverImageUrl: v.posterImageUrl,
+      })),
+      ...ytList.map((v: any) => ({
+        id: `yt-\${v.videoId}`,
+        videoId: v.videoId,
+        title: v.title,
+        description: v.description,
+        posterImageUrl: v.posterImageUrl || `https://i.ytimg.com/vi/\${v.videoId}/hqdefault.jpg`,
+        publishedAt: v.published,
+      })),
+      ...igdbList,
+    ];
     res.json({ data: all, meta: { page: 1, limit: 20, total: all.length, totalPages: 1 } });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
@@ -1293,7 +1462,7 @@ app.get('/api/v1/games/:slug', async (req, res) => {
 
     // Query live IGDB v4 API for this specific game
     try {
-      const results = await igdbQuery(`fields name,slug,summary,storyline,first_release_date,total_rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name,videos.video_id; where slug = "${slug}"; limit 1;`);
+      const results = await igdbQuery(`fields name,slug,summary,storyline,first_release_date,total_rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name,videos.video_id; where slug = "${escapedSlug}"; limit 1;`);
       if (results && results.length > 0) {
         const g = results[0];
         return res.json({
@@ -1304,16 +1473,23 @@ app.get('/api/v1/games/:slug', async (req, res) => {
             excerpt: g.summary ? g.summary.slice(0, 150) : '',
             body: g.storyline || g.summary || '',
             imageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
-             publishedAt: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
-             author: 'IGN India Staff',
-             category: 'Gaming',
-             sourceName: 'IGN India',
-             sourceUrl: null,
-             score: g.aggregated_rating ?? g.total_rating ?? undefined,
-             coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
-             screenshots: g.screenshots?.map((s: any) => proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${s.image_id}.jpg`, g.name, 'wide')) || [],
+            publishedAt: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
+            author: 'IGN India Staff',
+            category: 'Gaming',
+            sourceName: 'IGN India',
+            sourceUrl: null,
+            score: g.aggregated_rating ?? g.total_rating ?? undefined,
+            coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+            screenshotImageUrls: g.screenshots?.map((s: any) => proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${s.image_id}.jpg`, g.name, 'wide')) || [],
+            releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
+            rating: g.total_rating ?? undefined,
+            aggregatedRating: g.aggregated_rating ?? undefined,
+            videoId: g.videos?.[0]?.video_id ?? null,
+            summary: g.summary || '',
+            storyline: g.storyline || '',
             genres: g.genres?.map((gen: any) => gen.name) || [],
             platforms: g.platforms?.map((p: any) => p.name) || [],
+            screenshots: g.screenshots?.map((s: any) => proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${s.image_id}.jpg`, g.name, 'wide')) || [],
             first_release_date: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
             total_rating: g.total_rating ?? undefined,
             aggregated_rating: g.aggregated_rating ?? undefined,
@@ -1335,17 +1511,24 @@ app.get('/api/v1/games/:slug', async (req, res) => {
           slug: scraped.slug || slugify(scraped.title || ''),
           excerpt: scraped.excerpt || '',
           body: scraped.body || scraped.excerpt || '',
-          imageUrl: scraped.imageUrl || scraped.coverImageUrl || '/igdb-images/igdb_01.jpg',
+          imageUrl: scraped.imageUrl || scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
           publishedAt: scraped.publishedAt || null,
           author: 'IGN India Staff',
           category: scraped.category || 'Gaming',
           sourceName: 'IGN India',
           sourceUrl: scraped.url || null,
-          score: scraped.rating || 80,
-          coverImageUrl: scraped.coverImageUrl || scraped.imageUrl || '/igdb-images/igdb_01.jpg',
-          screenshots: scraped.screenshots || [],
+          score: scraped.rating ?? undefined,
+          coverImageUrl: scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
+          screenshotImageUrls: scraped.screenshots || [],
+          releaseDate: scraped.first_release_date ? new Date(scraped.first_release_date).toISOString() : null,
+          rating: scraped.rating ?? undefined,
+          aggregatedRating: scraped.aggregated_rating ?? undefined,
+          videoId: scraped.videoId ?? null,
+          summary: scraped.body || '',
+          storyline: '',
           genres: scraped.genres || [],
           platforms: scraped.platforms || [],
+          screenshots: scraped.screenshots || [],
           first_release_date: scraped.first_release_date,
           total_rating: scraped.rating,
           aggregated_rating: scraped.aggregated_rating,
@@ -1403,17 +1586,58 @@ app.get('/api/v1/search', async (req, res) => {
       return res.json({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0, query: '' } });
     }
     const query = String(q);
-    const results = await db.select()
-      .from(contentItems)
-      .where(
-        and(
-          eq(contentItems.status, 'published'),
-          or(ilike(contentItems.title, `%${query}%`), ilike(contentItems.excerpt, `%${query}%`))
-        )
-      );
+
+    const [pgResults] = await Promise.allSettled([
+      db.select()
+        .from(contentItems)
+        .where(
+          and(
+            eq(contentItems.status, 'published'),
+            or(ilike(contentItems.title, `%${query}%`), ilike(contentItems.excerpt, `%${query}%`))
+          )
+        ),
+    ]);
+    const pgList = pgResults.status === 'fulfilled' ? pgResults.value : [];
+
+    const storeList = Array.from(articleStore.values()).filter((a: any) =>
+      a.title?.toLowerCase().includes(query.toLowerCase()) ||
+      a.excerpt?.toLowerCase().includes(query.toLowerCase()) ||
+      a.slug?.toLowerCase().includes(query.toLowerCase())
+    );
+
+    let igdbList: any[] = [];
+    try {
+      const igdbResults = await searchGamesFromIGDB(query, 8);
+      igdbList = igdbResults.map((g: any) => ({
+        id: `igdb-${g.id}`,
+        type: 'game',
+        title: g.name,
+        slug: g.slug,
+        excerpt: g.summary?.slice(0, 150) || '',
+        coverImageUrl: g.coverImageUrl,
+        releaseDate: g.releaseDate,
+        rating: g.rating,
+      }));
+    } catch (e: any) {
+      igdbList = [];
+    }
+
+    const seen = new Set<string>();
+    const combined: any[] = [];
+    const addItem = (item: any, type: string) => {
+      const key = `${type}:${item.slug || item.id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push({ ...item, type });
+      }
+    };
+    pgList.forEach((i: any) => addItem(i, 'article'));
+    storeList.forEach((i: any) => addItem(i, 'article'));
+    igdbList.forEach((i: any) => addItem(i, 'game'));
+
     res.json({
-      data: results,
-      meta: { page: 1, limit: 20, total: results.length, totalPages: 1, query },
+      data: combined.slice(0, 20),
+      meta: { page: 1, limit: 20, total: combined.length, totalPages: 1, query },
     });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
@@ -1437,7 +1661,6 @@ app.get('/api/v1/homepage', async (req, res) => {
         fetchIGDBGameVideos(),
       ]);
 
-    const rssList = rssItems.status === 'fulfilled' ? rssItems.value : [];
     const ytList = ytVideos.status === 'fulfilled' ? ytVideos.value : [];
     const pgList = popularGames.status === 'fulfilled' ? popularGames.value : [];
     const maList = mostAnticipated.status === 'fulfilled' ? mostAnticipated.value : [];
@@ -1478,47 +1701,56 @@ app.get('/api/v1/homepage', async (req, res) => {
     // Build combined article list (RSS first, then scraped)
     const allArticles = [...rssArticles, ...scrapedArticles.filter((a: any) => !rssArticles.some((r: any) => r.slug === a.slug))];
 
-    // Featured — top 5 hero stories with images
+    // Build featured slug set for deduplication
+    const featuredSlugSet = new Set<string>();
+
+    // Featured — prioritize hasFullBody articles (5 items) so top hero clicks open rich stories
     const featured = allArticles
-      .filter((i: any) => i.imageUrl && i.publishedAt)
+      .filter((i: any) => i.hasFullBody && i.imageUrl && i.publishedAt)
       .slice(0, 5)
+      .map((i: any) => {
+        featuredSlugSet.add(i.slug);
+        return {
+          title: i.title,
+          slug: i.slug,
+          excerpt: i.excerpt,
+          body: i.body,
+          imageUrl: i.imageUrl,
+          publishedAt: i.publishedAt,
+          author: i.author,
+          category: i.category,
+          sourceName: i.sourceName,
+          sourceUrl: i.sourceUrl,
+          type: i.type,
+          score: i.score,
+        };
+      });
+
+    // Top stories — next 4, deduplicated against featured
+    const topStories = allArticles
+      .filter((i: any) => !featuredSlugSet.has(i.slug))
+      .slice(0, 4)
       .map((i: any) => ({
-        title: i.title,
-        slug: i.slug,
-        excerpt: i.excerpt,
-        body: i.body,
-        imageUrl: i.imageUrl,
-        publishedAt: i.publishedAt,
-        author: i.author,
-        category: i.category,
-        sourceName: i.sourceName,
-        sourceUrl: i.sourceUrl,
-        type: i.type,
-        score: i.score,
+        ...i,
+        imageUrl: i.imageUrl || ensureImageUrl(i),
       }));
 
-    // Top stories — top 4 stories
-    const topStories = allArticles.slice(0, 4).map((i: any) => ({
-      ...i,
-      imageUrl: i.imageUrl || ensureImageUrl(i),
-    }));
-
-    // Latest news — 20+ non-review items with non-empty excerpt and slug
+    // Latest news — 30+ non-review items with non-empty excerpt and slug, deduplicated
     const latestNews = allArticles
-      .filter((i: any) => i.type !== 'review' && i.imageUrl && i.publishedAt && i.excerpt && i.excerpt.length > 0)
-      .slice(0, 20)
+      .filter((i: any) => i.type !== 'review' && !featuredSlugSet.has(i.slug) && i.imageUrl && i.publishedAt && i.excerpt && i.excerpt.length > 0)
+      .slice(0, 30)
       .map((i: any) => ({
         ...i,
         excerpt: i.excerpt || 'No excerpt available.',
       }));
 
-    // Reviews — 4 review articles with numeric score
+    // Reviews — OpenCritic items use score (0-100), scoreScale: 100, tier;
+    // IGN review articles use score (7-10), scoreScale: 10 (no hardcoded 85)
     const reviews = allArticles
       .filter((i: any) => i.type === 'review' || i.category === 'review' || /review/i.test(i.title || ''))
       .slice(0, 4)
       .map((i: any) => ({
         ...i,
-        score: i.score ?? 85,
         excerpt: i.excerpt || 'No excerpt available.',
       }));
 

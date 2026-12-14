@@ -68,7 +68,7 @@ function parseDate(dateStr?: string): Date {
 
 function extractTag(xml: string, tag: string): string | undefined {
   // Handle namespaced tags like <yt:videoId> and <media:thumbnail>
-  const regex = new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)<\\/\\w+:?${tag}>`, 'i');
+  const regex = new RegExp(`<(?:\w+:)?${tag}\b[^>]*>([\s\S]*?)<\/(?:\w+:)?${tag}>`, 'i');
   const match = regex.exec(xml);
   if (!match) return undefined;
   return stripHtml(match[1]);

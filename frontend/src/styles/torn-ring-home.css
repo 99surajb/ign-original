@@ -224,15 +224,10 @@
   min-width: 0 !important;
 }
 
-/* Override any legacy image rules that might shrink hero images */
-.tr-hero-banner img,
-.tr-thumb-16x9,
-.tr-thumb-3x4,
-.tr-news-thumb {
+/* Explicit per-element image sizing (no blanket height:auto override) */
+.tr-hero-banner img {
   width: 100% !important;
-  height: auto !important;
-  max-width: none !important;
-  max-height: none !important;
+  height: 100% !important;
   object-fit: cover !important;
   opacity: 1 !important;
   display: block !important;

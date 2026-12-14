@@ -11,11 +11,13 @@ export interface IGDBGame {
   name: string;
   slug: string;
   summary?: string;
+  storyline?: string;
   first_release_date?: number;
   rating?: number;
   aggregated_rating?: number;
   cover?: { image_id: string };
   screenshots?: Array<{ image_id: string }>;
+  videos?: Array<{ video_id: string }>;
   genres?: Array<{ name: string }>;
   platforms?: Array<{ name: string }>;
 }
@@ -27,6 +29,10 @@ interface IGDBAccessToken {
 }
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
+
+// 30-minute in-memory cache alongside Postgres cache
+const igdbMemoryCache = new Map<string, { data: any[]; expiresAt: number }>();
+const IGDB_MEMORY_TTL_MS = 30 * 60 * 1000;
 
 async function getTwitchAccessToken(): Promise<string | null> {
   const clientId = process.env.TWITCH_CLIENT_ID;
@@ -96,11 +102,18 @@ function apicalypseEscape(query: string): string {
 }
 
 const IGDB_FIELDS =
-  'fields name,slug,summary,first_release_date,rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name;';
+  'fields name,slug,summary,storyline,first_release_date,rating,aggregated_rating,cover.image_id,screenshots.image_id,videos.video_id,genres.name,platforms.name;';
 
 async function callIGDB(endpoint: string, body: string, ttlMinutes = 60): Promise<any[]> {
-  const { pool } = await import('./db');
   const cacheKey = `${endpoint}:${body}`;
+
+  // 0. Serve from in-memory cache if fresh
+  const memCached = igdbMemoryCache.get(cacheKey);
+  if (memCached && Date.now() < memCached.expiresAt) {
+    return memCached.data;
+  }
+
+  const { pool } = await import('./db');
 
   // 1. Serve from PostgreSQL cache if a fresh row exists.
   try {
@@ -141,7 +154,7 @@ async function callIGDB(endpoint: string, body: string, ttlMinutes = 60): Promis
     data = (await response.json()) as any[];
   });
 
-  // 3. Write back to PostgreSQL cache: expires_at = NOW() + ($3 * interval '1 minute').
+  // 3. Write back to PostgreSQL cache
   try {
     await pool.query(
       `INSERT INTO igdb_cache (endpoint, key, data, expires_at)
@@ -155,7 +168,26 @@ async function callIGDB(endpoint: string, body: string, ttlMinutes = 60): Promis
     // Cache write failure must not fail the request.
   }
 
+  // 4. Write to in-memory cache
+  igdbMemoryCache.set(cacheKey, { data, expiresAt: Date.now() + IGDB_MEMORY_TTL_MS });
+
   return data;
+}
+
+export async function fetchIGDBVideos(limit = 8): Promise<any[]> {
+  const body = `fields video_id,name,game.name,game.slug; where video_id != null; limit ${limit};`;
+  try {
+    const results = await callIGDB('game_videos', body);
+    return results.map((v: any) => ({
+      id: `igdb-video-${v.video_id}`,
+      videoId: v.video_id,
+      title: v.name || v.game?.name || 'IGDB Game Trailer',
+      posterImageUrl: `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`,
+      publishedAt: new Date().toISOString(),
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchGamesFromIGDB(
