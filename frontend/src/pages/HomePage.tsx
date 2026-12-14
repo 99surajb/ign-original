@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 import { AppShell } from '@/components/layout/AppShell';
 import { api } from '@/lib/api';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
@@ -350,11 +359,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           </section>
         )}
 
-        {/* 4. Popular Right Now — IGDB (.tr-grid-5) */}
+        {/* 4. Popular Right Now (.tr-grid-5) */}
         {popularGamesList.length > 0 && (
           <section style={{ marginBottom: 'var(--space-8)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Popular Right Now — IGDB</h2>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Popular Right Now</h2>
             </div>
             <div className="tr-grid-5">
               {popularGamesList.slice(0, 5).map((game, i) => (
@@ -379,7 +388,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     )}
                   </div>
                   <div style={{ padding: '8px' }}>
-                    <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    <Link to={`/games/${game.slug || slugify(game.title)}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {game.title}
                     </Link>
                   </div>
@@ -471,7 +480,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {mostAnticipatedList.length > 0 && (
           <section style={{ marginBottom: 'var(--space-8)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Most Anticipated — IGDB</h2>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Most Anticipated</h2>
             </div>
             <div className="tr-grid-2">
               {mostAnticipatedList.slice(0, 4).map((game, i) => (
@@ -499,7 +508,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     </div>
                   </div>
                   <div style={{ padding: '8px' }}>
-                    <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    <Link to={`/games/${game.slug || slugify(game.title)}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {game.title}
                     </Link>
                   </div>
@@ -509,11 +518,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           </section>
         )}
 
-        {/* 8. Upcoming Games — IGDB (.tr-grid-5) */}
+        {/* 8. Upcoming Games (.tr-grid-5) */}
         {upcomingGamesList.length > 0 && (
           <section style={{ marginBottom: 'var(--space-8)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Upcoming Games — IGDB</h2>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Upcoming Games</h2>
             </div>
             <div className="tr-grid-5">
               {upcomingGamesList.slice(0, 5).map((game, i) => (
@@ -538,7 +547,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     )}
                   </div>
                   <div style={{ padding: '8px' }}>
-                    <Link to={`/games/${game.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    <Link to={`/games/${game.slug || slugify(game.title)}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {game.title}
                     </Link>
                   </div>

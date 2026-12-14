@@ -24,6 +24,8 @@ import {
   IGDBGame,
   fetchIGDBVideos,
   searchGamesFromIGDB,
+  fetchPopularityPrimitives,
+  apicalypseEscape,
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
 import { fetchAndStoreYouTubeTrailers } from './lib/youtube-rss';
@@ -317,8 +319,16 @@ async function igdbQuery(query: string): Promise<any[]> {
 }
 
 async function fetchPopularGames(): Promise<any[]> {
-  const results = await igdbQuery('fields name,slug,summary,first_release_date,total_rating,aggregated_rating,cover.image_id,genres.name,platforms.name; where total_rating_count > 20; sort total_rating desc; limit 5;');
-  return results.map((g: IGDBRawGame) => ({
+  // Use /v4/games with high total_rating_count and recent release, deduplicated by parent_game/franchise
+  const results = await igdbQuery('fields name,slug,summary,first_release_date,total_rating,aggregated_rating,cover.image_id,genres.name,platforms.name,parent_game; where total_rating_count > 50 & total_rating > 70; sort total_rating desc; limit 10;');
+  const seenFranchises = new Set<string>();
+  const deduped = results.filter((g: IGDBRawGame) => {
+    const franchise = g.parent_game || g.slug;
+    if (seenFranchises.has(franchise)) return false;
+    seenFranchises.add(franchise);
+    return true;
+  });
+  return deduped.slice(0, 5).map((g: IGDBRawGame) => ({
     id: `igdb-${g.id}`,
     title: g.name,
     slug: g.slug,
@@ -328,8 +338,7 @@ async function fetchPopularGames(): Promise<any[]> {
     coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
     genres: g.genres?.map((gen) => gen.name),
     platforms: g.platforms?.map((p) => p.name),
-  }));
-}
+  }));}
 
 async function fetchMostAnticipated(): Promise<any[]> {
   const now = Math.floor(Date.now() / 1000);
@@ -349,7 +358,7 @@ async function fetchMostAnticipated(): Promise<any[]> {
 
 async function fetchUpcomingGames(): Promise<any[]> {
   const now = Math.floor(Date.now() / 1000);
-  const results = await igdbQuery(`fields name,slug,summary,first_release_date,total_rating,aggregated_rating,cover.image_id,genres.name,platforms.name; where first_release_date > ${now} & cover != null; sort first_release_date asc; limit 5;`);
+  const results = await igdbQuery(`fields name,slug,summary,first_release_date,total_rating,aggregated_rating,cover.image_id,genres.name,platforms.name,hypes; where first_release_date > ${now} & cover != null & hypes >= 5; sort first_release_date asc; limit 5;`);
   return results.map((g: IGDBRawGame) => ({
     id: `igdb-${g.id}`,
     title: g.name,
@@ -1460,6 +1469,7 @@ app.get('/api/v1/games/:slug', async (req, res) => {
       return res.status(400).json({ error: 'invalid_request', message: 'Missing slug parameter.', code: 400 });
     }
 
+      const escapedSlug = apicalypseEscape(slug);
     // Query live IGDB v4 API for this specific game
     try {
       const results = await igdbQuery(`fields name,slug,summary,storyline,first_release_date,total_rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name,videos.video_id; where slug = "${escapedSlug}"; limit 1;`);
@@ -1553,14 +1563,14 @@ app.get('/api/v1/games/:slug', async (req, res) => {
         slug: item.slug,
         excerpt: item.excerpt,
         body: item.body,
-        imageUrl: item.coverImageUrl || ensureImageUrl(item),
+        imageUrl: item.imageUrl || ensureImageUrl(item),
         publishedAt: item.publishedAt,
         author: 'TORN RING Staff',
         category: 'Gaming',
         sourceName: 'IGN India',
         sourceUrl: null,
         score: item.readingTimeMin ? Math.min(item.readingTimeMin * 10, 100) : 80,
-        coverImageUrl: item.coverImageUrl || ensureImageUrl(item),
+        coverImageUrl: item.imageUrl || ensureImageUrl(item),
         screenshots: [],
         genres: [],
         platforms: [],
@@ -1672,14 +1682,51 @@ app.get('/api/v1/homepage', async (req, res) => {
     const rssArticles = rssItems.status === 'fulfilled'
       ? rssItems.value.map((item: any) => {
           const slug = deriveSlugFromUrl(item.link) || slugify(item.title || `rss-${Date.now()}`);
+          const rawTitle = item.title || 'Untitled';
+          const title = decodeHTMLEntities(rawTitle);
+
+          // Extract first <img src="..."> from content:encoded or description as thumbnail
+          let imageUrl: string | undefined;
+          const encodedContent = item['content:encoded'] || '';
+          const description = item.description || '';
+          const imgMatch = encodedContent.match(/<img[^>]+src=["']([^"']+)["']/i) ||
+            description.match(/<img[^>]+src=["']([^"']+)["']/i);
+          if (imgMatch) {
+            imageUrl = proxyImageUrl(imgMatch[1], title, 'wide');
+          } else if (item['media:content']) {
+            imageUrl = proxyImageUrl(item['media:content'], title, 'wide');
+          }
+
+          // Strip all HTML tags and decode HTML entities for excerpt/body
+          const stripHtml = (html: string): string => {
+            return html
+              .replace(/<[^>]*>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+          };
+          const rawExcerpt = stripHtml(decodeHTMLEntities(item.description || item.title || ''));
+          const excerpt = rawExcerpt.slice(0, 165) + (rawExcerpt.length > 165 ? '...' : '');
+          const rawBody = stripHtml(decodeHTMLEntities(encodedContent || description || item.title || ''));
+
+          // Infer category from link path or <category> tags
+          let category = 'Gaming';
+          const link = item.link || '';
+          const linkLower = link.toLowerCase();
+          if (linkLower.includes('/movies/')) category = 'Movies';
+          else if (linkLower.includes('/tv/')) category = 'TV';
+          else if (linkLower.includes('/anime/')) category = 'Anime';
+          else if (linkLower.includes('/tech/')) category = 'Tech';
+          else if (linkLower.includes('/reviews/')) category = 'Reviews';
+          else if (linkLower.includes('/gaming/')) category = 'Gaming';
+
           return {
             id: `rss-${slug}`,
             slug,
-            title: decodeHTMLEntities(item.title || 'Untitled'),
-            excerpt: decodeHTMLEntities(item.description || item.excerpt || item.title || '').slice(0, 165) + '...',
-            body: decodeHTMLEntities(item['content:encoded'] || item.description || item.title || ''),
-            category: 'Gaming',
-            imageUrl: proxyImageUrl(item['media:content'], decodeHTMLEntities(item.title || 'Untitled'), 'wide'),
+            title,
+            excerpt,
+            body: rawBody,
+            category,
+            imageUrl: imageUrl || proxyImageUrl(undefined, title, 'wide'),
             publishedAt: item.pubDate || new Date().toISOString(),
             author: 'IGN India Staff',
             sourceName: 'IGN India',
@@ -1744,10 +1791,14 @@ app.get('/api/v1/homepage', async (req, res) => {
         excerpt: i.excerpt || 'No excerpt available.',
       }));
 
-    // Reviews — OpenCritic items use score (0-100), scoreScale: 100, tier;
-    // IGN review articles use score (7-10), scoreScale: 10 (no hardcoded 85)
+    // Reviews — only include articles that actually have a numeric score
+    // (OpenCritic 0-100, scoreScale: 100, tier) or IGN review articles (score 7-10, scoreScale: 10)
     const reviews = allArticles
-      .filter((i: any) => i.type === 'review' || i.category === 'review' || /review/i.test(i.title || ''))
+      .filter((i: any) => {
+        const hasNumericScore = typeof i.score === 'number' && !isNaN(i.score);
+        const isReviewType = i.type === 'review' || i.category === 'review' || /review/i.test(i.title || '');
+        return hasNumericScore || isReviewType;
+      })
       .slice(0, 4)
       .map((i: any) => ({
         ...i,
@@ -1766,8 +1817,10 @@ app.get('/api/v1/homepage', async (req, res) => {
     }));
     const allTrailers = [...ytTrailers, ...igdbVideoList].slice(0, 8);
 
-    // Popular stories — top 5 most recent (for sidebar)
-    const popularStories = allArticles.slice(0, 5);
+    // Popular stories — top 5 most recent, deduplicated against featured slugs
+    const popularStories = allArticles
+      .filter((i: any) => !featuredSlugSet.has(i.slug))
+      .slice(0, 5);
 
     res.json({
       featured,

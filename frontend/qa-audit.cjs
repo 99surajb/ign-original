@@ -157,6 +157,64 @@ async function main() {
     await page.waitForTimeout(500);
   }
 
+
+  // Check 7: Zero raw <img strings in the DOM (RSS HTML stripping fix)
+  console.log('\n--- Check 7: Raw HTML in DOM ---');
+  const rawImgStrings = await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const rawImgs = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (/<img\s/i.test(node.textContent)) {
+        rawImgs.push(node.textContent.trim().slice(0, 80));
+      }
+    }
+    return rawImgs;
+  });
+  console.log(`Raw <img strings in text nodes: ${rawImgStrings.length}`);
+  if (rawImgStrings.length > 0) {
+    rawImgStrings.forEach(s => console.log(`  RAW: ${s}`));
+  }
+  check('Zero raw <img strings in DOM text nodes', rawImgStrings.length === 0, `found ${rawImgStrings.length}`);
+
+  // Check 8: Zero broken thumbnails in Top Stories (.tr-grid-4 img in Top Stories section)
+  console.log('\n--- Check 8: Top Stories thumbnails ---');
+  const topStoryImgs = page.locator('.tr-grid-4 img');
+  const tsCount = await topStoryImgs.count();
+  let tsPass = true;
+  for (let i = 0; i < tsCount; i++) {
+    const img = topStoryImgs.nth(i);
+    const box = await img.boundingBox();
+    const nw = await img.evaluate((el) => el.naturalWidth);
+    const h = box ? Math.round(box.height) : 0;
+    if (h < 50 || nw === 0) {
+      tsPass = false;
+      console.log(`  Top Story img ${i}: height=${h}, naturalWidth=${nw} - FAIL`);
+    } else {
+      console.log(`  Top Story img ${i}: height=${h}, naturalWidth=${nw} - OK`);
+    }
+  }
+  check('Top Stories thumbnails have height >= 50 and naturalWidth > 0', tsPass);
+
+  // Check 9: Zero broken thumbnails in Latest News (.tr-news-thumb)
+  console.log('\n--- Check 9: Latest News thumbnails ---');
+  const newsThumbs = page.locator('.tr-news-thumb');
+  const ntCount = await newsThumbs.count();
+  let ntPass = true;
+  for (let i = 0; i < ntCount; i++) {
+    const img = newsThumbs.nth(i);
+    const box = await img.boundingBox();
+    const nw = await img.evaluate((el) => el.naturalWidth);
+    const h = box ? Math.round(box.height) : 0;
+    if (h < 50 || nw === 0) {
+      ntPass = false;
+      console.log(`  News thumb ${i}: height=${h}, naturalWidth=${nw} - FAIL`);
+    } else {
+      console.log(`  News thumb ${i}: height=${h}, naturalWidth=${nw} - OK`);
+    }
+  }
+  check('Latest News thumbnails have height >= 50 and naturalWidth > 0', ntPass);
+
   // Check 6: Save screenshot
   console.log('\n--- Check 6: Screenshot ---');
   await page.screenshot({ path: path.join(VERIFY_DIR, 'verify-home-1440.png'), fullPage: true });

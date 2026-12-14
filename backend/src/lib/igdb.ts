@@ -97,7 +97,7 @@ export function buildIGDBImageUrl(image_id: string, kind: 'cover' | 'screenshot'
   return `https://images.igdb.com/igdb/image/upload/${size}/${image_id}.jpg`;
 }
 
-function apicalypseEscape(query: string): string {
+export function apicalypseEscape(query: string): string {
   return query.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
@@ -184,6 +184,28 @@ export async function fetchIGDBVideos(limit = 8): Promise<any[]> {
       title: v.name || v.game?.name || 'IGDB Game Trailer',
       posterImageUrl: `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`,
       publishedAt: new Date().toISOString(),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchPopularityPrimitives(limit = 10): Promise<any[]> {
+  const body = `fields name,slug,summary,first_release_date,total_rating,aggregated_rating,cover.image_id,genres.name,platforms.name,parent_game; limit ${limit};`;
+  try {
+    const results = await callIGDB('popularity_primitives', body);
+    return results.map((g: any) => ({
+      id: `igdb-${g.id}`,
+      title: g.name,
+      slug: g.slug,
+      excerpt: g.summary ? g.summary.slice(0, 150) : '',
+      releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
+      rating: g.total_rating,
+      aggregatedRating: g.aggregated_rating,
+      coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
+      genres: g.genres?.map((gen: any) => gen.name),
+      platforms: g.platforms?.map((p: any) => p.name),
+      parentGame: g.parent_game,
     }));
   } catch {
     return [];
