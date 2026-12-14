@@ -389,7 +389,6 @@ const IMAGE_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 function generateSvgFallback(title: string, type: 'wide' | 'cover'): string {
   const width = type === 'cover' ? 600 : 1200;
   const height = type === 'cover' ? 800 : 675;
-  const safeTitle = title.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs>
       <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -400,11 +399,11 @@ function generateSvgFallback(title: string, type: 'wide' | 'cover'): string {
       <pattern id="grid" width="40" height="40" patternType="userSpaceOnUse">
         <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1" />
       </pattern>
+      <circle id="accent" cx="${width * 0.3}" cy="${height * 0.3}" r="${Math.min(width, height) * 0.15}" fill="#ef4444" opacity="0.15" />
     </defs>
     <rect width="${width}" height="${height}" fill="url(#grad)" />
     <rect width="${width}" height="${height}" fill="url(#grid)" />
-    <text x="${width / 2}" y="${height / 2}" font-family="Arial, sans-serif" font-size="${type === 'cover' ? 24 : 32}" font-weight="bold" fill="#ef4444" text-anchor="middle" dy="0.35em">${safeTitle}</text>
-    <text x="${width / 2}" y="${height / 2 + 35}" font-family="Arial, sans-serif" font-size="16" fill="#cbd5e1" text-anchor="middle">TORN RING • Gaming News</text>
+    <use href="#accent" />
   </svg>`;
 }
 
@@ -414,7 +413,7 @@ async function fetchImageBuffer(url: string): Promise<{ buffer: Buffer; contentT
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
         'Referer': 'https://in.ign.com/',
-        'Accept': 'image/avif,image/webp,image/*,*/*;q=0.8',
+        'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
       },
     });
     if (!res.ok || res.status !== 200) return null;

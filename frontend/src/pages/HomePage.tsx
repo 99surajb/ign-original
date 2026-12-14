@@ -28,6 +28,29 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [modalOpen, setModalOpen] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{ videoId: string; title: string } | null>(null);
   const [countdowns, setCountdowns] = useState<Map<string, string>>(new Map());
+  const [visibleNewsCount, setVisibleNewsCount] = useState(8);
+
+  // Compute countdowns immediately for mostAnticipated games
+  const computeCountdowns = () => {
+    const newCountdowns = new Map<string, string>();
+    const anticipatedList = data?.mostAnticipated || [];
+    anticipatedList.forEach((game: any) => {
+      if (!game.releaseDate) return;
+      const release = new Date(game.releaseDate).getTime();
+      const now = Date.now();
+      const diff = release - now;
+      if (diff > 0) {
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+        newCountdowns.set(game.slug || game.title, `${days}d ${hours}h ${minutes}m ${seconds}s`);
+      } else {
+        newCountdowns.set(game.slug || game.title, 'Out now');
+      }
+    });
+    return newCountdowns;
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -96,25 +119,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
   // Countdown ticker for mostAnticipated games
   useEffect(() => {
+    setCountdowns(computeCountdowns());
     const interval = setInterval(() => {
-      const newCountdowns = new Map(countdowns);
-      const anticipatedList = data?.mostAnticipated || [];
-      anticipatedList.forEach((game: any) => {
-        if (!game.releaseDate) return;
-        const release = new Date(game.releaseDate).getTime();
-        const now = Date.now();
-        const diff = release - now;
-        if (diff > 0) {
-          const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-          const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-          const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-          newCountdowns.set(game.slug || game.title, `${days}d ${hours}h ${minutes}m`);
-        } else {
-          newCountdowns.set(game.slug || game.title, 'Out now');
-        }
-      });
-      setCountdowns(newCountdowns);
-    }, 60000);
+      setCountdowns(computeCountdowns());
+    }, 10000);
     return () => clearInterval(interval);
   }, [data?.mostAnticipated]);
 
@@ -130,6 +138,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const upcomingGamesList = Array.isArray(upcomingGames) ? upcomingGames : [];
   const popularGamesList = Array.isArray(popularGames) ? popularGames : [];
   const mostAnticipatedList = Array.isArray(mostAnticipated) ? mostAnticipated : [];
+
+  // Deduplicate: exclude featured articles from Top Stories and Latest News
+  const featuredSlugs = new Set((featured || []).slice(0, 5).map((a: any) => a.slug));
+  const dedupedTopStories = topStoriesList.filter((item: any) => !featuredSlugs.has(item.slug));
+  const dedupedLatestNews = latestNewsList.filter((item: any) => !featuredSlugs.has(item.slug));
 
   // Helper for safe category rendering
   const renderCategory = (cat: any) => {
@@ -189,24 +202,14 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     }}
                   >
                     <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-                      {video.posterImageUrl ? (
-                        <img
-                          src={video.posterImageUrl}
-                          alt={video.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-                        />
-                      ) : (
-                        <img
-                          src={FALLBACK_IMAGE}
-                          alt={video.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                        />
-                      )}
+                      <img
+                        src={video.posterImageUrl || (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : FALLBACK_IMAGE)}
+                        alt={video.title}
+                        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+                      />
                       <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'rgba(10,10,15,0.85)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)' }}>
                         PLAY
                       </div>
@@ -226,17 +229,19 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {/* 2. Main Hero Banner (.tr-hero-banner) */}
         {featured && featured.length > 0 && (
           <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-8)' }}>
-            <img
-              src={featured[0].imageUrl}
-              alt={featured[0].title}
-              loading="eager"
-              referrerPolicy="no-referrer"
-              onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
-            />
-            <div className="hero-overlay">
-              <span className="hero-category">{typeof featured[0].category === 'string' ? featured[0].category : featured[0].category?.name}</span>
+            <Link to={`/articles/${featured[0].slug}`} style={{ display: 'block', textDecoration: 'none' }}>
+              <img
+                src={featured[0].imageUrl}
+                alt={featured[0].title}
+                loading="eager"
+                referrerPolicy="no-referrer"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
+              />
+              <div className="hero-overlay">
+                <span className="hero-category">{typeof featured[0].category === 'string' ? featured[0].category : featured[0].category?.name}</span>
               <h1 className="hero-headline">{featured[0].title}</h1>
             </div>
+            </Link>
           </section>
         )}
 
@@ -320,7 +325,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           <section style={{ marginBottom: 'var(--space-8)' }}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
             <div className="tr-grid-4">
-              {topStoriesList.slice(0, 4).map((item: any, i: number) => (
+              {dedupedTopStories.slice(0, 4).map((item: any, i: number) => (
                 <article key={`top-story-${i}`} className="tr-card">
                   <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                     {item.imageUrl ? (
@@ -376,7 +381,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     )}
                     {review.score && (
                       <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'var(--color-primary)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px' }}>
-                        {Math.round(review.score)} / 10
+                        {review.score > 10 ? `${Math.round(review.score)} / 100` : `${Number(review.score).toFixed(1).replace('.0', '')} / 10`}
                       </div>
                     )}
                   </div>
@@ -419,7 +424,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                       <img src={FALLBACK_IMAGE} alt={game.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
                     )}
                     <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.92), transparent)', padding: '16px' }}>
-                      <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: '#BF1313', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
+                      <div style={{ display: 'inline-block', backgroundColor: '#BF1313', color: '#ffffff', padding: '2px 8px', borderRadius: '4px', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
                         {game.releaseDate ? new Date(game.releaseDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBA'}
                       </div>
                       <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-extrabold)', color: '#ffffff', letterSpacing: '-0.02em' }}>
@@ -482,8 +487,8 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           <section className="tr-latest-split">
             <div>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Latest News</h2>
-              {latestNewsList.slice(0, 8).map((item: any, i: number) => (
-                <article key={`news-row-${i}`} className="tr-news-row" style={{ maxHeight: '160px', overflow: 'hidden', display: 'flex', flexDirection: 'row' }}>
+              {dedupedLatestNews.slice(0, visibleNewsCount).map((item: any, i: number) => (
+                <article key={`news-row-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', height: 'auto', maxHeight: 'none', display: 'flex', flexDirection: 'row' }}>
                   {item.imageUrl ? (
                     <img
                       src={item.imageUrl}
@@ -491,10 +496,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                       className="tr-news-thumb"
                       loading="lazy"
                       referrerPolicy="no-referrer"
+                      style={{ width: '230px', height: '130px', flexShrink: 0, objectFit: 'cover', borderRadius: '6px' }}
                       onError={(e) => { (e.currentTarget as HTMLImageElement).src = FALLBACK_IMAGE; }}
                     />
                   ) : (
-                    <img src={FALLBACK_IMAGE} alt={item.title} className="tr-news-thumb" loading="lazy" referrerPolicy="no-referrer" />
+                    <img src={FALLBACK_IMAGE} alt={item.title} className="tr-news-thumb" loading="lazy" referrerPolicy="no-referrer" style={{ width: '230px', height: '130px', flexShrink: 0, objectFit: 'cover', borderRadius: '6px' }} />
                   )}
                   <div className="tr-news-body" style={{ padding: 'var(--space-2)', display: 'flex', flexDirection: 'column' }}>
                     {item.category && (
@@ -517,9 +523,14 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                 </article>
               ))}
               <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
-                <button style={{ backgroundColor: 'var(--color-primary)', color: '#ffffff', border: 'none', padding: 'var(--space-3) var(--space-6)', borderRadius: 'var(--radius-lg)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', cursor: 'pointer' }}>
-                  Load More
-                </button>
+                {visibleNewsCount < dedupedLatestNews.length && (
+                  <button
+                    onClick={() => setVisibleNewsCount((prev) => prev + 8)}
+                    style={{ backgroundColor: 'var(--color-primary)', color: '#ffffff', border: 'none', padding: 'var(--space-3) var(--space-6)', borderRadius: 'var(--radius-lg)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', cursor: 'pointer' }}
+                  >
+                    Load More
+                  </button>
+                )}
               </div>
             </div>
 

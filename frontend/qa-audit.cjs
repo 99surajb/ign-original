@@ -154,14 +154,20 @@ async function auditPage(page, route) {
       result.errors.push(`Grid-5 check failed: ${e.message}`);
     }
 
-    // Check .tr-news-row height
+    // Check .tr-news-row is horizontal row (not stacked)
     try {
       const newsRow = page.locator('.tr-news-row').first();
       if (await newsRow.count() > 0) {
-        const box = await newsRow.boundingBox();
-        if (box && box.height > 180) {
+        const cs = await newsRow.evaluate((el) => {
+          const style = window.getComputedStyle(el);
+          return {
+            display: style.display,
+            flexDirection: style.flexDirection,
+          };
+        });
+        if (cs.display !== 'flex' || cs.flexDirection !== 'row') {
           result.status = 'FAIL';
-          result.errors.push(`.tr-news-row height ${box.height}px > 180px (should be horizontal row)`);
+          result.errors.push(`.tr-news-row is not a horizontal row: display=${cs.display}, flexDirection=${cs.flexDirection}`);
         }
       }
     } catch (e) {
