@@ -1635,28 +1635,38 @@ app.get('/api/v1/content', async (req, res) => {
           }));
         }
       } else if (category === 'tech') {
-        // Tech RSS feeds
+        // Tech RSS feeds — try multiple sources, never fail hard
         try {
           const { fetchFeed } = await import('./lib/rss');
-          const techFeed = await fetchFeed({ name: 'Tech', url: 'https://feeds.feedburner.com/ign/tech', category: 'tech' });
-          if (techFeed) {
-            liveItems = techFeed.map((item: any) => ({
-              id: `tech-${item.guid || item.link}`,
-              slug: item.guid || item.link?.split('/').filter(Boolean).pop() || `tech-${Date.now()}`,
-              title: item.title,
-              excerpt: item.description?.slice(0, 160) || '',
-              body: item.description || '',
-              category: 'Tech',
-              imageUrl: item.imageUrl,
-              publishedAt: item.pubDate || new Date().toISOString(),
-              author: 'Tech RSS',
-              sourceName: 'Tech RSS',
-              sourceUrl: item.link,
-              type: 'article',
-              score: null,
-            }));
-          }
-        } catch (e) {
+          const techSources = [
+            { name: 'The Verge', url: 'https://www.theverge.com/rss/index.xml', category: 'tech' },
+            { name: 'IGN Tech', url: 'https://feeds.feedburner.com/ign/tech', category: 'tech' },
+          ];
+          const feedResults = await Promise.allSettled(
+            techSources.map((s) => fetchFeed(s))
+          );
+          const allTechItems: any[] = [];
+          feedResults.forEach((r) => {
+            if (r.status === 'fulfilled' && r.value) {
+              allTechItems.push(...r.value);
+            }
+          });
+          liveItems = allTechItems.map((item: any) => ({
+            id: `tech-${item.guid || item.link}`,
+            slug: item.guid || item.link?.split('/').filter(Boolean).pop() || `tech-${Date.now()}`,
+            title: item.title,
+            excerpt: item.description?.slice(0, 160) || '',
+            body: item.description || '',
+            category: 'Tech',
+            imageUrl: item.imageUrl,
+            publishedAt: item.pubDate || new Date().toISOString(),
+            author: item.source || 'Tech RSS',
+            sourceName: item.source || 'Tech RSS',
+            sourceUrl: item.link,
+            type: 'article',
+            score: null,
+          }));
+        } catch (e: any) {
           console.warn('Tech RSS fetch failed:', e.message);
         }
       } else if (category === 'gaming' || category === 'guides') {

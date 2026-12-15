@@ -70,8 +70,14 @@ function stripHtml(html?: string): string {
 
 function extractItems(xml: string): string[] {
   const items: string[] = [];
-  const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  // RSS 2.0 <item> tags
+  let itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
   let match: RegExpExecArray | null;
+  while ((match = itemRegex.exec(xml)) !== null) {
+    items.push(match[1]);
+  }
+  // Atom 1.0 <entry> tags (The Verge, etc.)
+  itemRegex = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
   while ((match = itemRegex.exec(xml)) !== null) {
     items.push(match[1]);
   }
@@ -79,10 +85,32 @@ function extractItems(xml: string): string[] {
 }
 
 function extractTag(item: string, tag: string): string | undefined {
-  const regex = new RegExp(`<${tag}\\b[^>]*>([\s\S]*?)<\/${tag}>`, 'i');
-  const match = regex.exec(item);
-  if (!match) return undefined;
-  return stripHtml(match[1]);
+  // Try standard tag first
+  let regex = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  let match = regex.exec(item);
+  if (match) return stripHtml(match[1]);
+  // Atom-specific fallbacks
+  const atomMap: Record<string, string[]> = {
+    title: ['title'],
+    description: ['summary'],
+    pubDate: ['published', 'updated'],
+    guid: ['id'],
+    link: ['link'],
+  };
+  const alternatives = atomMap[tag] || [];
+  for (const alt of alternatives) {
+    if (alt === tag) continue;
+    regex = new RegExp(`<${alt}\\b[^>]*>([\\s\\S]*?)<\\/${alt}>`, 'i');
+    match = regex.exec(item);
+    if (match) return stripHtml(match[1]);
+    // Atom self-closing link with href attribute
+    if (alt === 'link') {
+      const linkRegex = /<link\b[^>]*href=["']([^"']*)["'][^>]*\/?>/i;
+      const linkMatch = linkRegex.exec(item);
+      if (linkMatch) return linkMatch[1];
+    }
+  }
+  return undefined;
 }
 
 function extractRawTag(item: string, tag: string): string | undefined {

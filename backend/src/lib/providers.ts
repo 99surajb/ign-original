@@ -678,8 +678,9 @@ const MANGADEX_API_URL = process.env.MANGADEX_API_URL || 'https://api.mangadex.o
 export async function fetchMangaDexManga({
   limit = 20,
   offset = 0,
-}: { limit?: number; offset?: number } = []): Promise<ProviderAnime[]> {
-  const cacheKey = `mangadex:manga:${limit}:${offset}`;
+  search = '',
+}: { limit?: number; offset?: number; search?: string } = {}): Promise<ProviderAnime[]> {
+  const cacheKey = `mangadex:manga:${limit}:${offset}:${search || 'browse'}`;
   const cached = getCached<ProviderAnime[]>(cacheKey);
   if (cached) return cached;
 
@@ -687,8 +688,9 @@ export async function fetchMangaDexManga({
     limit: String(limit),
     offset: String(offset),
     'includes[]': 'cover_art',
-    order: 'relevance',
   });
+  params.set('order[followedCount]', 'desc');
+  if (search) params.set('title', search);
 
   const res = await fetchWithBackoff(`${MANGADEX_API_URL}/manga?${params}`);
   if (!res.ok) return [];
@@ -696,13 +698,21 @@ export async function fetchMangaDexManga({
 
   const manga: ProviderAnime[] = (data.data || []).map((m: any) => {
     const attrs = m.attributes || {};
-    const title = attrs.title?.en || 'Untitled';
-    const cover = attrs.coverData ? attrs.coverData.attributes?.fileName || undefined : undefined;
+    // Title may not have .en — use first available language
+    const titleObj = attrs.title || {};
+    const title = titleObj.en || Object.values(titleObj).find((v: any) => typeof v === 'string') || 'Untitled';
+    // Cover data comes from relationships when using includes[]=cover_art
+    const coverRel = m.relationships?.find((r: any) => r.type === 'cover_art');
+    const cover = coverRel?.attributes?.fileName || undefined;
+    const description = attrs.description?.en
+      ? attrs.description.en.replace(/<[^>]*>/g, '')
+      : Object.values(attrs.description || {}).find((v: any) => typeof v === 'string')?.replace(/<[^>]*>/g, '') || '';
     return {
       id: `mangadex-${m.id}`,
       slug: slugify(title),
       title,
-      description: attrs.description?.en ? attrs.description.en.replace(/<[^>]*>/g, '') : '',
+      description,
+      body: description,
       posterUrl: cover ? `https://uploads.mangadex.org/covers/${m.id}/${cover}` : undefined,
       coverUrl: cover ? `https://uploads.mangadex.org/covers/${m.id}/${cover}` : undefined,
       releaseDate: attrs.createdAt || null,
