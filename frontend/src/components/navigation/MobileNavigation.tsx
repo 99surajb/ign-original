@@ -8,6 +8,7 @@ interface MobileNavigationProps {
 export function MobileNavigation({ isOpen, onClose }: MobileNavigationProps) {
   const navItems = [
     { label: 'Home', to: '/' },
+    { label: 'Discover', to: '/discover' },
     { label: 'Gaming', to: '/gaming' },
     { label: 'Anime', to: '/anime' },
     { label: 'Esports', to: '/esports' },

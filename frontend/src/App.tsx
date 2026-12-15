@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminContentPage from './pages/AdminContentPage';
+import DiscoverPage from './pages/DiscoverPage';
 import { useState } from 'react';
 
 function App() {
@@ -28,45 +29,51 @@ function App() {
         <div className="app">
           <Header sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />
           <Routes>
-              <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />} />
-              <Route path="/gaming" element={<CategoryFeedPage />} />
-              <Route path="/anime" element={<CategoryFeedPage />} />
-              <Route path="/esports" element={<CategoryFeedPage />} />
-              <Route path="/tech" element={<CategoryFeedPage />} />
-              <Route path="/reviews" element={<CategoryFeedPage />} />
-              <Route path="/guides" element={<CategoryFeedPage />} />
-              <Route path="/tv" element={<CategoryFeedPage />} />
-              <Route path="/movies" element={<CategoryFeedPage />} />
-              <Route path="/comics" element={<CategoryFeedPage />} />
-              <Route path="/games" element={<GamesDirectoryPage />} />
-              <Route path="/games/:slug" element={<GameDetailPage />} />
-              <Route path="/articles/:slug" element={<ArticleDetailPage />} />
-              <Route path="/reviews/:slug" element={<ArticleDetailPage />} />
-              <Route path="/videos" element={<VideosPage />} />
-              <Route path="/videos/:videoId" element={<VideosPage />} />
-              <Route path="/article/:slug" element={<ArticlePage />} />
-              <Route path="/category/:slug" element={<CategoryPage />} />
-              <Route path="/search" element={<SearchPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route
-                path="/admin"
-                element={
-                  <ProtectedRoute requireAdmin>
-                    <AdminDashboardPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/content"
-                element={
-                  <ProtectedRoute requireAdmin>
-                    <AdminContentPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+            <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />} />
+            <Route path="/gaming" element={<CategoryFeedPage />} />
+            <Route path="/anime" element={<CategoryFeedPage />} />
+            <Route path="/esports" element={<CategoryFeedPage />} />
+            <Route path="/tech" element={<CategoryFeedPage />} />
+            <Route path="/reviews" element={<CategoryFeedPage />} />
+            <Route path="/guides" element={<CategoryFeedPage />} />
+            <Route path="/tv" element={<CategoryFeedPage />} />
+            <Route path="/movies" element={<CategoryFeedPage />} />
+            <Route path="/comics" element={<CategoryFeedPage />} />
+            <Route path="/news" element={<CategoryFeedPage />} />
+            <Route path="/business" element={<CategoryFeedPage />} />
+            <Route path="/science" element={<CategoryFeedPage />} />
+            <Route path="/sports" element={<CategoryFeedPage />} />
+            <Route path="/lifestyle" element={<CategoryFeedPage />} />
+            <Route path="/discover" element={<DiscoverPage />} />
+            <Route path="/games" element={<GamesDirectoryPage />} />
+            <Route path="/games/:slug" element={<GameDetailPage />} />
+            <Route path="/articles/:slug" element={<ArticleDetailPage />} />
+            <Route path="/reviews/:slug" element={<ArticleDetailPage />} />
+            <Route path="/videos" element={<VideosPage />} />
+            <Route path="/videos/:videoId" element={<VideosPage />} />
+            <Route path="/article/:slug" element={<ArticlePage />} />
+            <Route path="/category/:slug" element={<CategoryPage />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <AdminDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/content"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <AdminContentPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
           <Footer />
         </div>
       </AuthProvider>

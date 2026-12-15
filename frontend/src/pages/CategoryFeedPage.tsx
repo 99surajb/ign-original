@@ -13,11 +13,12 @@ import {
 } from '@/components';
 import { api } from '@/lib/api';
 import type { NormalizedGame } from '@/lib/types';
+import { DiscoverCard } from '@/components/discover/DiscoverCard';
 
 export default function CategoryFeedPage() {
   const { slug } = useParams<{ slug: string }>();
   const { pathname } = useLocation();
-  const categorySlug = slug || pathname.replace(/^\//, '').split('/')[0] || '';
+  const categorySlug = slug || pathname.replace(/^\/|/, '').split('/')[0] || '';
   const [category, setCategory] = useState<any>(null);
   const [content, setContent] = useState<any[]>([]);
   const [games, setGames] = useState<NormalizedGame[]>([]);
@@ -30,6 +31,12 @@ export default function CategoryFeedPage() {
   const [dateRange, setDateRange] = useState('all');
   const [sort, setSort] = useState('newest');
   const [region, setRegion] = useState('IN');
+
+  // Discover infinite feed state
+  const [discoverItems, setDiscoverItems] = useState<any[]>([]);
+  const [discoverPage, setDiscoverPage] = useState(1);
+  const [discoverHasMore, setDiscoverHasMore] = useState(true);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
 
   const REGIONS = [
     { label: 'India', value: 'IN' },
@@ -107,6 +114,14 @@ export default function CategoryFeedPage() {
             // IGDB unavailable — games section stays empty
           }
         }
+
+        // Load discover feed for this category
+        if (mounted) {
+          setDiscoverPage(1);
+          setDiscoverItems([]);
+          setDiscoverHasMore(true);
+          loadDiscoverMore();
+        }
       } catch (err: any) {
         clearTimeout(hardTimeout);
         if (mounted) {
@@ -159,6 +174,46 @@ export default function CategoryFeedPage() {
       setLoadingMore(false);
     }
   };
+
+  const loadDiscoverMore = async () => {
+    if (discoverLoading || !discoverHasMore) return;
+    setDiscoverLoading(true);
+    try {
+      const res = await api.getDiscover({
+        region,
+        category: categorySlug,
+        page: discoverPage,
+        limit: 15,
+      });
+      if (discoverPage === 1) {
+        setDiscoverItems(res.items || []);
+      } else {
+        setDiscoverItems((prev) => [...prev, ...(res.items || [])]);
+      }
+      setDiscoverHasMore(!!res.hasMore);
+      setDiscoverPage(discoverPage + 1);
+    } catch {
+      // Ignore discover load errors
+    } finally {
+      setDiscoverLoading(false);
+    }
+  };
+
+  // IntersectionObserver for discover infinite scroll on category page
+  useEffect(() => {
+    if (!discoverHasMore || discoverLoading) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          loadDiscoverMore();
+        }
+      },
+      { threshold: 0.1 }
+    );
+    const sentinel = document.getElementById('discover-category-sentinel');
+    if (sentinel) observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [discoverHasMore, discoverLoading]);
 
   if (loading) {
     return (
@@ -390,6 +445,30 @@ export default function CategoryFeedPage() {
             </div>
           </section>
         )}
+
+        {/* Discover Infinite Feed */}
+        <section style={{ marginTop: 'var(--space-10)' }}>
+          <SectionHeader
+            title={`Discover Infinite Feed — ${category.name}`}
+            subtitle={`Live aggregated stories for ${category.name} from ${region}. Scroll to load more.`}
+          />
+          <div className="discover-grid">
+            {discoverItems.map((item, i) => (
+              <DiscoverCard key={`discover-cat-${item.id || item.slug || i}`} item={item} index={i} />
+            ))}
+          </div>
+          <div id="discover-category-sentinel" style={{ height: '1px', width: '1px', opacity: 0 }} />
+          {discoverLoading && (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)' }}>
+              <LoadingSpinner size="sm" label="Loading more discover stories…" />
+            </div>
+          )}
+          {!discoverHasMore && discoverItems.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)', color: 'var(--text-muted)' }}>
+              No more stories to discover for this category.
+            </div>
+          )}
+        </section>
 
         {/* Load More Button */}
         {hasMore && (

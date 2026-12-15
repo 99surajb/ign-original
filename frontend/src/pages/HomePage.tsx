@@ -15,6 +15,7 @@ import { TopTrendingBar } from '@/components/layout/TopTrendingBar';
 import { api } from '@/lib/api';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 import { VideoModal } from '@/components/home/VideoModal';
+import { DiscoverCard } from '@/components/discover/DiscoverCard';
 
 const FALLBACK_IMAGES = [
   '/scraped-images/img_01.jpg',
@@ -70,6 +71,9 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [discoverTrends, setDiscoverTrends] = useState<any[]>([]);
   const [discoverRegion, setDiscoverRegion] = useState('IN');
   const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverPage, setDiscoverPage] = useState(1);
+  const [discoverHasMore, setDiscoverHasMore] = useState(true);
+  const [discoverPageLoading, setDiscoverPageLoading] = useState(false);
 
   // Compute countdowns immediately for mostAnticipated games
   const computeCountdowns = () => {
@@ -160,19 +164,33 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             // Fetch discover feed + trends (non-blocking)
             setDiscoverLoading(true);
             Promise.allSettled([
-              api.getDiscover({ region: discoverRegion, limit: 10 }),
+              api.getDiscover({ region: discoverRegion, page: 1, limit: 10 }),
               api.getTrends({ region: discoverRegion }),
             ]).then(([discRes, trendsRes]) => {
               if (!mounted) return;
               if (discRes.status === 'fulfilled') {
                 setDiscoverItems(discRes.value.items || []);
                 setDiscoverTrends(discRes.value.trends || []);
+                setDiscoverPage(1);
+                setDiscoverHasMore(!!discRes.value.hasMore);
               }
               if (trendsRes.status === 'fulfilled' && discRes.status !== 'fulfilled') {
                 setDiscoverTrends(trendsRes.value.trends || []);
               }
               setDiscoverLoading(false);
             });
+
+            // IntersectionObserver for discover infinite scroll
+            const observer = new IntersectionObserver(
+              (entries) => {
+                if (entries[0].isIntersecting && discoverHasMore && !discoverPageLoading) {
+                  setDiscoverPage((prev) => prev + 1);
+                }
+              },
+              { threshold: 0.1 }
+            );
+            const sentinel = document.getElementById('discover-sentinel');
+            if (sentinel) observer.observe(sentinel);
           });
         }
       } catch (err: any) {
@@ -184,6 +202,16 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         if (mounted) setLoading(false);
       }
     }
+
+    // Load more discover pages
+    useEffect(() => {
+      if (discoverPage <= 1 || discoverPageLoading || !discoverHasMore) return;
+      api.getDiscover({ region: discoverRegion, page: discoverPage, limit: 10 }).then((res) => {
+        setDiscoverItems((prev) => [...prev, ...(res.value.items || [])]);
+        setDiscoverHasMore(!!res.value.hasMore);
+        setDiscoverPageLoading(false);
+      }).catch(() => setDiscoverPageLoading(false));
+    }, [discoverPage, discoverRegion, discoverHasMore, discoverPageLoading]);
     loadData();
     return () => {
       mounted = false;
@@ -487,7 +515,12 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {/* 2. Discover Feed */}
         <section style={{ marginBottom: 'var(--space-10)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Discover</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Discover</h2>
+              <Link to="/discover" style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-primary)', textDecoration: 'none', marginLeft: 'var(--space-2)' }}>
+                Open Full Discover →
+              </Link>
+            </div>
             <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
               {REGIONS.map((r) => (
                 <button
@@ -532,10 +565,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                       <button
                         key={`trend-${i}`}
                         onClick={() => {
-                          // Search for this trend in discover
                           setDiscoverLoading(true);
-                          api.getDiscover({ region: discoverRegion, search: trend.query, limit: 10 }).then((res) => {
+                          api.getDiscover({ region: discoverRegion, search: trend.query, limit: 10, page: 1 }).then((res) => {
                             setDiscoverItems(res.value.items || []);
+                            setDiscoverHasMore(!!res.value.hasMore);
+                            setDiscoverPage(1);
                             setDiscoverLoading(false);
                           }).catch(() => setDiscoverLoading(false));
                         }}
@@ -558,50 +592,17 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                 </div>
               )}
               {/* Discover Cards */}
-              <div className="tr-grid-4">
+              <div className="discover-grid">
                 {discoverItems.map((item, i) => (
-                  <article key={`discover-${i}`} className="tr-card" style={{ cursor: 'pointer' }}>
-                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.title}
-                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(i + 8); }}
-                        />
-                      ) : (
-                        <img src={fallbackImage(i + 8)} alt={item.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
-                      )}
-                      {item.isTrending && (
-                        <div style={{ position: 'absolute', top: '8px', left: '8px', backgroundColor: '#BF1313', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                          Trending
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ padding: '12px' }}>
-                      <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
-                        {item.category}
-                      </div>
-                      <Link
-                        to={`/articles/${item.slug}`}
-                        style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-                      >
-                        {item.title}
-                      </Link>
-                      <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>
-                        <span>{item.sourceName}</span>
-                        {item.sourceName && <span>•</span>}
-                        <span>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
-                      </div>
-                      <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--text-sm-line-height)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                        {item.summary || 'No summary available.'}
-                      </p>
-                    </div>
-                  </article>
+                  <DiscoverCard key={`discover-${item.id || item.slug || i}`} item={item} index={i} />
                 ))}
               </div>
+              <div id="discover-sentinel" style={{ height: '1px', width: '1px', opacity: 0 }} />
+              {!discoverHasMore && (
+                <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)', color: 'var(--text-muted)' }}>
+                  No more stories to discover.
+                </div>
+              )}
             </>
           )}
         </section>

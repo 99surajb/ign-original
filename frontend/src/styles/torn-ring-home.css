@@ -276,3 +276,21 @@
   0% { transform: translateX(0); }
   100% { transform: translateX(-50%); }
 }
+
+/* Discover card grid */
+.discover-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+  gap: var(--space-6) !important;
+}
+
+.widget-strip {
+  display: flex !important;
+  gap: var(--space-4) !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.widget-strip::-webkit-scrollbar {
+  display: none !important;
+}

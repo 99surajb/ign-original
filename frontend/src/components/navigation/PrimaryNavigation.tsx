@@ -13,6 +13,7 @@ export function PrimaryNavigation({ items }: PrimaryNavigationProps) {
   const location = useLocation();
   const navItems = items || [
     { label: 'Home', to: '/' },
+    { label: 'Discover', to: '/discover' },
     { label: 'Gaming', to: '/gaming' },
     { label: 'Anime', to: '/anime' },
     { label: 'Esports', to: '/esports' },
