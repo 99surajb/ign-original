@@ -9,6 +9,7 @@ import {
   LoadingSpinner,
   ErrorState,
   ScoreHexagon,
+  Button,
 } from '@/components';
 import { api } from '@/lib/api';
 import type { NormalizedGame } from '@/lib/types';
@@ -16,13 +17,18 @@ import type { NormalizedGame } from '@/lib/types';
 export default function CategoryFeedPage() {
   const { slug } = useParams<{ slug: string }>();
   const { pathname } = useLocation();
-  // Routes like /gaming, /anime have no :slug param — derive categorySlug from pathname
   const categorySlug = slug || pathname.replace(/^\//, '').split('/')[0] || '';
   const [category, setCategory] = useState<any>(null);
   const [content, setContent] = useState<any[]>([]);
   const [games, setGames] = useState<NormalizedGame[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dateRange, setDateRange] = useState('all');
+  const [sort, setSort] = useState('newest');
 
   useEffect(() => {
     if (!categorySlug) return;
@@ -30,7 +36,6 @@ export default function CategoryFeedPage() {
     async function loadData() {
       setLoading(true);
       setError(null);
-      // Hard loading timeout — never stay on spinner forever
       const hardTimeout = setTimeout(() => {
         if (mounted && loading) {
           setError('Category took too long to load. Please try again.');
@@ -39,12 +44,21 @@ export default function CategoryFeedPage() {
       }, 10000);
 
       try {
-        // Fetch category metadata + content filtered by category slug
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 8000);
         const [categoriesRes, contentRes] = await Promise.all([
           api.getCategories({ signal: controller.signal }),
-          api.getContent({ category: categorySlug, limit: 20 }, { signal: controller.signal }),
+          api.getContent(
+            {
+              category: categorySlug,
+              page: String(1),
+              limit: '20',
+              search: searchQuery || undefined,
+              dateRange,
+              sort,
+            },
+            { signal: controller.signal },
+          ),
         ]);
         clearTimeout(timeoutId);
         clearTimeout(hardTimeout);
@@ -53,7 +67,6 @@ export default function CategoryFeedPage() {
           categoriesRes.data.find((c: any) => c.slug === categorySlug) ||
           { name: categorySlug, description: '', color: '#6b7280' };
 
-        // Defensively accept { category, items }, { data, items }, { articles }, or raw array
         let items: any[] = [];
         const cr: any = contentRes;
         if (Array.isArray(cr)) {
@@ -65,7 +78,6 @@ export default function CategoryFeedPage() {
         } else if (cr && cr.articles) {
           items = cr.articles;
         } else if (cr && cr.data && !Array.isArray(cr.data)) {
-          // { data: <category> } only — no items
           items = [];
         } else {
           items = [];
@@ -74,9 +86,10 @@ export default function CategoryFeedPage() {
         if (mounted) {
           setCategory(cat);
           setContent(items);
+          setHasMore(!!(cr?.meta?.hasMore));
+          setPage(1);
         }
 
-        // For /gaming, also fetch live IGDB trending games
         if (categorySlug === 'gaming') {
           try {
             const gamesRes = await api.getGames({ limit: 8 });
@@ -99,7 +112,43 @@ export default function CategoryFeedPage() {
     return () => {
       mounted = false;
     };
-  }, [categorySlug]);
+  }, [categorySlug, searchQuery, dateRange, sort]);
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const res = await api.getContent({
+        category: categorySlug,
+        page: String(nextPage),
+        limit: '20',
+        search: searchQuery || undefined,
+        dateRange,
+        sort,
+      });
+      let items: any[] = [];
+      const cr: any = res;
+      if (Array.isArray(cr)) {
+        items = cr;
+      } else if (cr && cr.items) {
+        items = cr.items;
+      } else if (cr && cr.data && Array.isArray(cr.data)) {
+        items = cr.data;
+      } else {
+        items = [];
+      }
+      if (items.length > 0) {
+        setContent((prev) => [...prev, ...items]);
+        setPage(nextPage);
+        setHasMore(!!(cr?.meta?.hasMore));
+      }
+    } catch {
+      // Ignore load more errors
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -125,6 +174,60 @@ export default function CategoryFeedPage() {
   return (
     <AppShell>
       <section className="category-feed-page" style={{ marginBottom: 'var(--space-10)' }}>
+        {/* Filter Bar */}
+        <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: '240px', position: 'relative' }}>
+            <input
+              type="text"
+              placeholder="Search articles…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{
+                width: '100%',
+                padding: 'var(--space-3) var(--space-4)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-xl)',
+                color: 'var(--text-primary)',
+                fontSize: 'var(--text-sm)',
+              }}
+            />
+          </div>
+          <select
+            value={dateRange}
+            onChange={(e) => setDateRange(e.target.value)}
+            style={{
+              padding: 'var(--space-3) var(--space-4)',
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-primary)',
+              borderRadius: 'var(--radius-xl)',
+              color: 'var(--text-primary)',
+              fontSize: 'var(--text-sm)',
+            }}
+          >
+            <option value="all">All Time</option>
+            <option value="today">Today</option>
+            <option value="week">This Week</option>
+            <option value="month">This Month</option>
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            style={{
+              padding: 'var(--space-3) var(--space-4)',
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-primary)',
+              borderRadius: 'var(--radius-xl)',
+              color: 'var(--text-primary)',
+              fontSize: 'var(--text-sm)',
+            }}
+          >
+            <option value="newest">Newest</option>
+            <option value="popular">Popular</option>
+            <option value="rating">Top Rated</option>
+          </select>
+        </div>
+
         <CategoryHeader
           name={category.name}
           description={category.description}
@@ -253,6 +356,19 @@ export default function CategoryFeedPage() {
               ))}
             </div>
           </section>
+        )}
+
+        {/* Load More Button */}
+        {hasMore && (
+          <div style={{ marginTop: 'var(--space-10)', textAlign: 'center' }}>
+            <Button
+              onClick={loadMore}
+              disabled={loadingMore}
+              style={{ width: 'auto' }}
+            >
+              {loadingMore ? 'Loading more…' : 'Load More'}
+            </Button>
+          </div>
         )}
       </section>
     </AppShell>

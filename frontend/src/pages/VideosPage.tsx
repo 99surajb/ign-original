@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { api } from '@/lib/api';
-import { LoadingSpinner, ErrorState } from '@/components';
+import { LoadingSpinner, ErrorState, Button } from '@/components';
 import { VideoModal } from '@/components/home/VideoModal';
 
 export default function VideosPage() {
   const [videos, setVideos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{ videoId: string; title: string } | null>(null);
 
@@ -16,9 +19,10 @@ export default function VideosPage() {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await api.getVideos();
+        const res = await api.getVideos({ page: '1', limit: '20' });
         if (mounted) {
-          setVideos(res.data);
+          setVideos(res.data || []);
+          setHasMore(!!(res.meta?.hasMore));
           setError(null);
         }
       } catch (err: any) {
@@ -34,6 +38,25 @@ export default function VideosPage() {
       mounted = false;
     };
   }, []);
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const res = await api.getVideos({ page: String(nextPage), limit: '20' });
+      const newVideos = res.data || [];
+      if (newVideos.length > 0) {
+        setVideos((prev) => [...prev, ...newVideos]);
+        setPage(nextPage);
+        setHasMore(!!(res.meta?.hasMore));
+      }
+    } catch {
+      // Ignore load more errors
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const openVideo = (videoId: string, title: string) => {
     setActiveVideo({ videoId, title });
@@ -163,6 +186,19 @@ export default function VideosPage() {
             </div>
           )}
         </div>
+
+        {/* Load More Button */}
+        {hasMore && (
+          <div style={{ marginTop: 'var(--space-10)', textAlign: 'center' }}>
+            <Button
+              onClick={loadMore}
+              disabled={loadingMore}
+              style={{ width: 'auto' }}
+            >
+              {loadingMore ? 'Loading more…' : 'Load More'}
+            </Button>
+          </div>
+        )}
       </section>
 
       <VideoModal

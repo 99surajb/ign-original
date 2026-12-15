@@ -510,3 +510,5 @@ export async function seedBaselineArticles(): Promise<number> {
     return 0;
   }
 }
+
+export { rewriteWithLLM };

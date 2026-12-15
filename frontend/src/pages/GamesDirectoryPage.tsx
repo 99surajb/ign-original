@@ -20,6 +20,9 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [platformFilter, setPlatformFilter] = useState<string>('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const q = typeof searchParams?.q === 'string' ? searchParams.q : '';
 
@@ -31,10 +34,12 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
         const initialQ = q || searchQuery;
         const res = await api.getGames({
           search: initialQ || undefined,
-          limit: 40,
+          page: 1,
+          limit: 24,
         });
         if (mounted) {
-          setGames(res.data);
+          setGames(res.data || []);
+          setHasMore(!!(res.meta?.hasMore));
           setError(null);
         }
       } catch (err: any) {
@@ -50,6 +55,30 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
       mounted = false;
     };
   }, [q, searchQuery, platformFilter, genreFilter]);
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const initialQ = q || searchQuery;
+      const res = await api.getGames({
+        search: initialQ || undefined,
+        page: nextPage,
+        limit: 24,
+      });
+      const newGames = res.data || [];
+      if (newGames.length > 0) {
+        setGames((prev) => [...prev, ...newGames]);
+        setPage(nextPage);
+        setHasMore(!!(res.meta?.hasMore));
+      }
+    } catch {
+      // Ignore load more errors
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const filteredGames = games.filter((game) => {
     const matchesSearch = !searchQuery ||
@@ -252,6 +281,19 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
             </div>
           )}
         </div>
+
+        {/* Load More Button */}
+        {hasMore && (
+          <div style={{ marginTop: 'var(--space-10)', textAlign: 'center' }}>
+            <Button
+              onClick={loadMore}
+              disabled={loadingMore}
+              style={{ width: 'auto' }}
+            >
+              {loadingMore ? 'Loading more…' : 'Load More Games'}
+            </Button>
+          </div>
+        )}
       </section>
     </AppShell>
   );

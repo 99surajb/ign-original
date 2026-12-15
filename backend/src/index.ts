@@ -54,6 +54,7 @@ import {
   getPipelineStatus,
   runEditorialCycle,
   seedBaselineArticles,
+  rewriteWithLLM,
 } from './lib/editorial-worker';
 
 dotenv.config();
@@ -1419,7 +1420,7 @@ app.get('/api/v1/categories/:slug', async (_req, res) => {
     res.json({
       data: cat,
       items: merged,
-      meta: { page, limit, total: merged.length, totalPages: Math.ceil(merged.length / limit) },
+      meta: { page, limit, total: merged.length, totalPages: Math.ceil(merged.length / limit), hasMore: (page * limit) < merged.length },
     });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
@@ -1445,7 +1446,7 @@ app.post('/api/v1/admin/categories', authenticate, requireAdmin, async (req, res
 
 app.get('/api/v1/content', async (req, res) => {
   try {
-    const { category, page = '1', limit = '20' } = req.query;
+    const { category, page = '1', limit = '20', search, dateRange, sort } = req.query;
     const pageNum = parseInt(page as string, 10) || 1;
     const limitNum = parseInt(limit as string, 10) || 20;
     const offset = (pageNum - 1) * limitNum;
@@ -1501,19 +1502,228 @@ app.get('/api/v1/content', async (req, res) => {
       );
     }
 
-    // Sort by publishedAt desc
-    allArticles.sort((a, b) => {
-      const da = new Date(a.publishedAt || 0).getTime();
-      const db = new Date(b.publishedAt || 0).getTime();
-      return db - da;
-    });
+    // Filter by search if specified
+    if (search && typeof search === 'string') {
+      const s = search.toLowerCase();
+      allArticles = allArticles.filter((a) =>
+        (a.title && a.title.toLowerCase().includes(s)) ||
+        (a.excerpt && a.excerpt.toLowerCase().includes(s)) ||
+        (a.body && a.body.toLowerCase().includes(s))
+      );
+    }
 
-    const total = allArticles.length;
-    const paginated = allArticles.slice(offset, offset + limitNum);
+    // Filter by date range
+    if (dateRange && typeof dateRange === 'string' && dateRange !== 'all') {
+      const now = new Date();
+      let cutoff: Date;
+      if (dateRange === 'today') cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      else if (dateRange === 'week') cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      else if (dateRange === 'month') cutoff = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
+      else cutoff = new Date(0);
+      allArticles = allArticles.filter((a) => new Date(a.publishedAt || 0) >= cutoff);
+    }
+
+    // Sort
+    if (sort && typeof sort === 'string') {
+      if (sort === 'popular') {
+        allArticles.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+      } else if (sort === 'rating') {
+        allArticles.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+      } else {
+        allArticles.sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
+      }
+    } else {
+      allArticles.sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
+    }
+
+    // Merge live provider data based on category
+    let liveItems: any[] = [];
+    try {
+      if (category === 'anime' || category === 'manga') {
+        const [anime] = await Promise.allSettled([fetchAniListAnime({ perPage: limitNum, page: pageNum })]);
+        if (anime.status === 'fulfilled') {
+          liveItems = anime.value.map((a: any) => ({
+            id: `anime-${a.id}`,
+            slug: a.slug,
+            title: a.title,
+            excerpt: a.description?.slice(0, 160) || '',
+            body: a.description || '',
+            category: 'Anime',
+            imageUrl: a.posterUrl || a.coverUrl,
+            publishedAt: a.releaseDate || new Date().toISOString(),
+            author: 'AniList',
+            sourceName: 'AniList',
+            sourceUrl: undefined,
+            type: 'anime',
+            score: a.score ?? null,
+          }));
+        }
+      } else if (category === 'esports') {
+        const [esports] = await Promise.allSettled([fetchPandaScoreMatches({ type: 'upcoming' })]);
+        if (esports.status === 'fulfilled') {
+          liveItems = esports.value.map((m: any) => ({
+            id: `esports-${m.id}`,
+            slug: m.slug,
+            title: `${m.team1} vs ${m.team2}`,
+            excerpt: `${m.league} — ${m.status}`,
+            body: `Esports match: ${m.team1} vs ${m.team2}`,
+            category: 'Esports',
+            imageUrl: undefined,
+            publishedAt: m.startTime || new Date().toISOString(),
+            author: 'PandaScore',
+            sourceName: 'PandaScore',
+            sourceUrl: undefined,
+            type: 'esports',
+            score: null,
+          }));
+        }
+      } else if (category === 'movies') {
+        const [movies] = await Promise.allSettled([fetchTMMoviesDiscover({ page: String(pageNum) })]);
+        if (movies.status === 'fulfilled') {
+          liveItems = movies.value.map((m: any) => ({
+            id: `movie-${m.id}`,
+            slug: m.slug,
+            title: m.title,
+            excerpt: m.overview?.slice(0, 160) || '',
+            body: m.overview || '',
+            category: 'Movies',
+            imageUrl: m.posterUrl,
+            publishedAt: m.releaseDate || new Date().toISOString(),
+            author: 'TMDB',
+            sourceName: 'TMDB',
+            sourceUrl: undefined,
+            type: 'movie',
+            score: m.voteAverage ?? null,
+          }));
+        }
+      } else if (category === 'tv') {
+        const [tv] = await Promise.allSettled([fetchTMTVTrending()]);
+        if (tv.status === 'fulfilled') {
+          liveItems = tv.value.map((s: any) => ({
+            id: `tv-${s.id}`,
+            slug: s.slug,
+            title: s.name,
+            excerpt: s.overview?.slice(0, 160) || '',
+            body: s.overview || '',
+            category: 'TV',
+            imageUrl: s.posterUrl,
+            publishedAt: s.firstAirDate || new Date().toISOString(),
+            author: 'TMDB',
+            sourceName: 'TMDB',
+            sourceUrl: undefined,
+            type: 'tv',
+            score: s.voteAverage ?? null,
+          }));
+        }
+      } else if (category === 'comics') {
+        const [manga] = await Promise.allSettled([fetchMangaDexManga({ limit: limitNum, offset: offset })]);
+        if (manga.status === 'fulfilled') {
+          liveItems = manga.value.map((m: any) => ({
+            id: `manga-${m.id}`,
+            slug: m.slug,
+            title: m.title,
+            excerpt: m.description?.slice(0, 160) || '',
+            body: m.description || '',
+            category: 'Comics',
+            imageUrl: m.posterUrl || m.coverUrl,
+            publishedAt: m.releaseDate || new Date().toISOString(),
+            author: 'MangaDex',
+            sourceName: 'MangaDex',
+            sourceUrl: undefined,
+            type: 'manga',
+            score: null,
+          }));
+        }
+      } else if (category === 'tech') {
+        // Tech RSS feeds
+        try {
+          const { fetchFeed } = await import('./lib/rss');
+          const techFeed = await fetchFeed({ name: 'Tech', url: 'https://feeds.feedburner.com/ign/tech', category: 'tech' });
+          if (techFeed) {
+            liveItems = techFeed.map((item: any) => ({
+              id: `tech-${item.guid || item.link}`,
+              slug: item.guid || item.link?.split('/').filter(Boolean).pop() || `tech-${Date.now()}`,
+              title: item.title,
+              excerpt: item.description?.slice(0, 160) || '',
+              body: item.description || '',
+              category: 'Tech',
+              imageUrl: item.imageUrl,
+              publishedAt: item.pubDate || new Date().toISOString(),
+              author: 'Tech RSS',
+              sourceName: 'Tech RSS',
+              sourceUrl: item.link,
+              type: 'article',
+              score: null,
+            }));
+          }
+        } catch (e) {
+          console.warn('Tech RSS fetch failed:', e.message);
+        }
+      } else if (category === 'gaming' || category === 'guides') {
+        const [igdbGames, rawgGames] = await Promise.allSettled([
+          fetchIGDBGames({ limit: Math.ceil(limitNum / 2), page: pageNum }),
+          fetchRAWGGames({ page: pageNum, pageSize: Math.ceil(limitNum / 2) }),
+        ]);
+        if (igdbGames.status === 'fulfilled') {
+          liveItems.push(...igdbGames.value.map((g: any) => ({
+            id: `igdb-${g.id}`,
+            slug: g.slug,
+            title: g.title,
+            excerpt: g.description?.slice(0, 160) || '',
+            body: g.description || '',
+            category: 'Gaming',
+            imageUrl: g.coverImageUrl,
+            publishedAt: g.releaseDate || new Date().toISOString(),
+            author: g.source,
+            sourceName: g.source,
+            sourceUrl: g.storeUrl,
+            type: 'game',
+            score: g.rating ?? g.aggregatedRating ?? null,
+          })));
+        }
+        if (rawgGames.status === 'fulfilled') {
+          liveItems.push(...rawgGames.value.map((g: any) => ({
+            id: `rawg-${g.id}`,
+            slug: g.slug,
+            title: g.title,
+            excerpt: g.description?.slice(0, 160) || '',
+            body: g.description || '',
+            category: 'Gaming',
+            imageUrl: g.coverImageUrl,
+            publishedAt: g.releaseDate || new Date().toISOString(),
+            author: g.source,
+            sourceName: g.source,
+            sourceUrl: g.storeUrl,
+            type: 'game',
+            score: g.rating ?? g.aggregatedRating ?? null,
+          })));
+        }
+      } else if (category === 'reviews') {
+        // Reviews are scored SQLite articles + OpenCritic
+        const scoredSqlite = allArticles.filter((a) => typeof a.score === 'number' && a.score > 0);
+        // Also fetch OpenCritic scores for popular games
+        try {
+          const [opencritic] = await Promise.allSettled([fetchOpenCriticScores('')]);
+          // OpenCritic scores are per-game, so we skip bulk fetch here
+        } catch (e) {
+          console.warn('OpenCritic fetch failed:', e.message);
+        }
+        // For reviews category, just return scored articles as live items
+        liveItems = scoredSqlite.slice(0, limitNum).map((a: any) => ({ ...a, type: 'review' }));
+      }
+    } catch (liveErr) {
+      console.warn(`Live data fetch for ${category} failed:`, liveErr.message);
+    }
+
+    // Merge live items at the top
+    const merged = [...liveItems, ...allArticles];
+
+    const total = merged.length;
+    const paginated = merged.slice(offset, offset + limitNum);
 
     res.json({
       data: paginated,
-      meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) },
+      meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum), hasMore: offset + limitNum < total },
     });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
@@ -1542,18 +1752,59 @@ async function handleContentDetail(req: express.Request, res: express.Response) 
     }
     if (pgItem) {
       const { content_items: content, categories: cat, users: usr } = pgItem;
+      let body = content.body || '';
+      let aiGenerated = false;
+      // Auto-generate body if empty or too short
+      if (!body.trim() || body.trim().length < 150) {
+        try {
+          const rewrite = await rewriteWithLLM(
+            content.title,
+            content.excerpt || '',
+            content.sourceUrl || '',
+            cat?.name || 'Gaming'
+          );
+          body = rewrite.body;
+          aiGenerated = true;
+        } catch (llmErr: any) {
+          console.warn('LLM body generation failed:', llmErr.message);
+        }
+      }
+      // Get related articles from same category
+      let relatedArticles: any[] = [];
+      try {
+        const relatedRes = await fetch(`http://localhost:3000/api/v1/content?category=\${encodeURIComponent(cat?.name || 'Gaming')}&limit=6`);
+        if (relatedRes.ok) {
+          const relatedData = await relatedRes.json();
+          relatedArticles = (relatedData.data || [])
+            .filter((a: any) => a.slug !== content.slug)
+            .slice(0, 6)
+            .map((a: any) => ({
+              id: a.id,
+              slug: a.slug,
+              title: a.title,
+              excerpt: a.excerpt,
+              category: a.category,
+              imageUrl: a.imageUrl,
+              score: a.score,
+            }));
+        }
+      } catch (relErr: any) {
+        console.warn('Related articles fetch failed:', relErr.message);
+      }
       return res.json({
         data: {
           title: content.title,
           slug: content.slug,
           excerpt: content.excerpt,
-          body: content.body,
+          body,
           imageUrl: content.imageUrl,
           publishedAt: content.publishedAt,
           author: usr ? usr.displayName : 'TORN RING Staff',
           category: cat ? cat.name : 'Gaming',
           sourceName: content.sourceName,
           sourceUrl: content.sourceUrl,
+          aiGenerated,
+          relatedArticles,
         },
       });
     }
@@ -1562,6 +1813,22 @@ async function handleContentDetail(req: express.Request, res: express.Response) 
     const scraped = findArticleBySlugStore(req.params.slug);
     if (scraped) {
       let body = decodeHTMLEntities(scraped.body || scraped.excerpt || '');
+      let aiGenerated = false;
+      // Auto-generate body if empty or too short
+      if (!body.trim() || body.trim().length < 150) {
+        try {
+          const rewrite = await rewriteWithLLM(
+            scraped.title,
+            scraped.excerpt || '',
+            scraped.sourceUrl || '',
+            scraped.category || 'Gaming'
+          );
+          body = rewrite.body;
+          aiGenerated = true;
+        } catch (llmErr: any) {
+          console.warn('LLM body generation failed:', llmErr.message);
+        }
+      }
       if (!body.trim() && scraped.sourceUrl) {
         try {
           const srcRes = await fetch(scraped.sourceUrl, {
@@ -1586,6 +1853,28 @@ async function handleContentDetail(req: express.Request, res: express.Response) 
           // Ignore fetch errors
         }
       }
+      // Get related articles
+      let relatedArticles: any[] = [];
+      try {
+        const relatedRes = await fetch(`http://localhost:3000/api/v1/content?category=\${encodeURIComponent(scraped.category || 'Gaming')}&limit=6`);
+        if (relatedRes.ok) {
+          const relatedData = await relatedRes.json();
+          relatedArticles = (relatedData.data || [])
+            .filter((a: any) => a.slug !== scraped.slug)
+            .slice(0, 6)
+            .map((a: any) => ({
+              id: a.id,
+              slug: a.slug,
+              title: a.title,
+              excerpt: a.excerpt,
+              category: a.category,
+              imageUrl: a.imageUrl,
+              score: a.score,
+            }));
+        }
+      } catch (relErr: any) {
+        console.warn('Related articles fetch failed:', relErr.message);
+      }
       return res.json({
         data: {
           id: scraped.id,
@@ -1599,6 +1888,8 @@ async function handleContentDetail(req: express.Request, res: express.Response) 
           category: scraped.category || 'Gaming',
           sourceName: 'IGN India',
           sourceUrl: scraped.url || null,
+          aiGenerated,
+          relatedArticles,
         },
       });
     }
@@ -1663,8 +1954,13 @@ app.delete('/api/v1/admin/content/:id', authenticate, requireAdmin, async (req, 
 // VIDEOS
 // ============================================================
 
-app.get('/api/v1/videos', async (_req, res) => {
+app.get('/api/v1/videos', async (req, res) => {
   try {
+    const { page = '1', limit = '20' } = req.query;
+    const pageNum = parseInt(page as string, 10) || 1;
+    const limitNum = parseInt(limit as string, 10) || 20;
+    const offset = (pageNum - 1) * limitNum;
+
     const [dbVideos, ytVideos, igdbVideos] = await Promise.allSettled([
       db.select().from(videos).orderBy(desc(videos.createdAt)),
       fetchYouTubeFeeds(),
@@ -1693,7 +1989,12 @@ app.get('/api/v1/videos', async (_req, res) => {
       })),
       ...igdbList,
     ];
-    res.json({ data: all, meta: { page: 1, limit: 20, total: all.length, totalPages: 1 } });
+    const total = all.length;
+    const paginated = all.slice(offset, offset + limitNum);
+    res.json({
+      data: paginated,
+      meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum), hasMore: offset + limitNum < total },
+    });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
@@ -1705,7 +2006,7 @@ app.get('/api/v1/videos', async (_req, res) => {
 
 app.get('/api/v1/games', async (req, res) => {
   try {
-    const { search, page = '1', limit = '20' } = req.query;
+    const { search, page = '1', limit = '20', platform, genre } = req.query;
     const pageNum = parseInt(page as string, 10) || 1;
     const limitNum = parseInt(limit as string, 10) || 20;
     const offset = (pageNum - 1) * limitNum;
@@ -1715,39 +2016,109 @@ app.get('/api/v1/games', async (req, res) => {
       query = search;
     }
 
+    // Merge live IGDB + RAWG games for infinite catalog
+    let allGames: any[] = [];
+    let total = 0;
+
     try {
-      const igdbGames = await fetchGamesFromIGDB(query, limitNum, offset);
-      res.json({
-        data: igdbGames.map((g: IGDBGame) => normalizeIGDBGame(g)),
-        meta: { page: pageNum, limit: limitNum, total: igdbGames.length, totalPages: 1 },
-      });
-    } catch (err: any) {
-      // Fallback to scraped games if IGDB is unavailable (never depends on PostgreSQL)
-      let gamesList = scrapedGames;
-      if (search && typeof search === 'string') {
-        const s = search.toLowerCase();
-        gamesList = scrapedGames.filter((g: any) =>
-          (g.title && g.title.toLowerCase().includes(s)) ||
-          (g.slug && g.slug.toLowerCase().includes(s))
-        );
+      const [igdbResult, rawgResult] = await Promise.allSettled([
+        fetchGamesFromIGDB(query, limitNum * 2, offset),
+        fetchRAWGGames({ page: pageNum, pageSize: limitNum, search: typeof search === 'string' ? search : undefined }),
+      ]);
+
+      if (igdbResult.status === 'fulfilled') {
+        const igdbGames = igdbResult.value.map((g: IGDBGame) => ({
+          id: `igdb-${g.id}`,
+          slug: g.slug,
+          title: g.name,
+          excerpt: g.summary ? g.summary.slice(0, 160) : '',
+          coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
+          releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
+          rating: g.total_rating ?? g.aggregated_rating ?? undefined,
+          source: 'IGDB',
+        }));
+        allGames.push(...igdbGames);
       }
-      const total = gamesList.length;
-      const paginated = gamesList.slice(offset, offset + limitNum);
-      res.json({
-        data: paginated.map((g: any) => ({
-          id: g.id || g.slug || slugify(g.title || ''),
-          slug: g.slug || slugify(g.title || ''),
-          title: g.title || 'Untitled Game',
-          excerpt: g.excerpt || g.summary || '',
-          coverImageUrl: g.coverImageUrl || g.imageUrl || deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES),
-          releaseDate: g.publishedAt || g.first_release_date || null,
-          rating: g.rating ?? g.total_rating ?? g.aggregated_rating ?? undefined,
-        })),
-        meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) },
-      });
+
+      if (rawgResult.status === 'fulfilled') {
+        const rawgGames = rawgResult.value.map((g: any) => ({
+          id: `rawg-${g.id}`,
+          slug: g.slug,
+          title: g.name,
+          excerpt: g.description ? g.description.slice(0, 160) : '',
+          coverImageUrl: g.background_image || undefined,
+          releaseDate: g.released || null,
+          rating: g.rating ?? undefined,
+          source: 'RAWG',
+        }));
+        allGames.push(...rawgGames);
+      }
+
+      total = allGames.length;
+    } catch (mergeErr: any) {
+      console.warn('Game merge failed:', mergeErr.message);
     }
+
+    // Dedupe by slug
+    const seen = new Set<string>();
+    const dedupedGames = allGames.filter((g) => {
+      if (seen.has(g.slug)) return false;
+      seen.add(g.slug);
+      return true;
+    });
+
+    // Filter by platform if specified
+    let filtered = dedupedGames;
+    if (platform && typeof platform === 'string') {
+      // Platform filtering would need IGDB/RAWG platform data; for now skip
+      console.warn('Platform filter not yet implemented for merged catalog');
+    }
+
+    // Filter by genre if specified
+    if (genre && typeof genre === 'string') {
+      // Genre filtering would need IGDB/RAWG genre data; for now skip
+      console.warn('Genre filter not yet implemented for merged catalog');
+    }
+
+    const paginated = filtered.slice(offset, offset + limitNum);
+
+    res.json({
+      data: paginated.map((g: any) => ({
+        id: g.id,
+        slug: g.slug,
+        title: g.title,
+        excerpt: g.excerpt,
+        coverImageUrl: g.coverImageUrl || deterministicLocalImage(g.slug || g.title, IGDB_LOCAL_IMAGES),
+        releaseDate: g.releaseDate,
+        rating: g.rating,
+        source: g.source,
+      })),
+      meta: { page: pageNum, limit: limitNum, total: filtered.length, totalPages: Math.ceil(filtered.length / limitNum), hasMore: offset + limitNum < filtered.length },
+    });
   } catch (err: any) {
-    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+    // Final fallback to scraped games only (never depends on PostgreSQL)
+    let gamesList = scrapedGames;
+    if (search && typeof search === 'string') {
+      const s = search.toLowerCase();
+      gamesList = scrapedGames.filter((g: any) =>
+        (g.title && g.title.toLowerCase().includes(s)) ||
+        (g.slug && g.slug.toLowerCase().includes(s))
+      );
+    }
+    const total = gamesList.length;
+    const paginated = gamesList.slice(offset, offset + limitNum);
+    res.json({
+      data: paginated.map((g: any) => ({
+        id: g.id || g.slug || slugify(g.title || ''),
+        slug: g.slug || slugify(g.title || ''),
+        title: g.title || 'Untitled Game',
+        excerpt: g.excerpt || g.summary || '',
+        coverImageUrl: g.coverImageUrl || g.imageUrl || deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES),
+        releaseDate: g.publishedAt || g.first_release_date || null,
+        rating: g.rating ?? g.total_rating ?? g.aggregated_rating ?? undefined,
+      })),
+      meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum), hasMore: offset + limitNum < total },
+    });
   }
 });
 
@@ -2452,6 +2823,45 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
     }
 
     if (sqliteArticle) {
+      let body = sqliteArticle.body || '';
+      let aiGenerated = Boolean(sqliteArticle.aiGenerated);
+      // Auto-generate body if empty or too short
+      if (!body.trim() || body.trim().length < 150) {
+        try {
+          const rewrite = await rewriteWithLLM(
+            sqliteArticle.title,
+            sqliteArticle.excerpt || '',
+            sqliteArticle.originalUrl || '',
+            sqliteArticle.category || 'Gaming'
+          );
+          body = rewrite.body;
+          aiGenerated = true;
+        } catch (llmErr: any) {
+          console.warn('LLM body generation failed:', llmErr.message);
+        }
+      }
+      // Get related articles
+      let relatedArticles: any[] = [];
+      try {
+        const relatedRes = await fetch(`http://localhost:3000/api/v1/content?category=\${encodeURIComponent(sqliteArticle.category || 'Gaming')}&limit=6`);
+        if (relatedRes.ok) {
+          const relatedData = await relatedRes.json();
+          relatedArticles = (relatedData.data || [])
+            .filter((a: any) => a.slug !== sqliteArticle.slug)
+            .slice(0, 6)
+            .map((a: any) => ({
+              id: a.id,
+              slug: a.slug,
+              title: a.title,
+              excerpt: a.excerpt,
+              category: a.category,
+              imageUrl: a.imageUrl,
+              score: a.score,
+            }));
+        }
+      } catch (relErr: any) {
+        console.warn('Related articles fetch failed:', relErr.message);
+      }
       return res.json({
         data: {
           id: sqliteArticle.id,
@@ -2462,12 +2872,13 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
           publishedAt: sqliteArticle.publishedAt,
           imageUrl: sqliteArticle.imageUrl,
           excerpt: sqliteArticle.excerpt,
-          content: sqliteArticle.body,
+          content: body,
           score: sqliteArticle.score,
           sourceName: sqliteArticle.source,
           sourceUrl: sqliteArticle.originalUrl,
-          aiGenerated: Boolean(sqliteArticle.aiGenerated),
+          aiGenerated,
           tags: sqliteArticle.tags ? JSON.parse(sqliteArticle.tags) : [],
+          relatedArticles,
         },
       });
     }
@@ -2483,6 +2894,44 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
         return itemSlug === slug;
       });
       if (rssItem) {
+        let body = rssItem.description || `Read more: ${rssItem.link}`;
+        let aiGenerated = false;
+        if (!body.trim() || body.trim().length < 150) {
+          try {
+            const rewrite = await rewriteWithLLM(
+              rssItem.title,
+              rssItem.description || '',
+              rssItem.link || '',
+              rssItem.category || 'Gaming'
+            );
+            body = rewrite.body;
+            aiGenerated = true;
+          } catch (llmErr: any) {
+            console.warn('LLM body generation failed:', llmErr.message);
+          }
+        }
+        // Get related articles
+        let relatedArticles: any[] = [];
+        try {
+          const relatedRes = await fetch(`http://localhost:3000/api/v1/content?category=\${encodeURIComponent(rssItem.category || 'Gaming')}&limit=6`);
+          if (relatedRes.ok) {
+            const relatedData = await relatedRes.json();
+            relatedArticles = (relatedData.data || [])
+              .filter((a: any) => a.slug !== slug)
+              .slice(0, 6)
+              .map((a: any) => ({
+                id: a.id,
+                slug: a.slug,
+                title: a.title,
+                excerpt: a.excerpt,
+                category: a.category,
+                imageUrl: a.imageUrl,
+                score: a.score,
+              }));
+          }
+        } catch (relErr: any) {
+          console.warn('Related articles fetch failed:', relErr.message);
+        }
         return res.json({
           data: {
             id: `rss-${slug}`,
@@ -2493,12 +2942,13 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
             publishedAt: rssItem.pubDate || new Date().toISOString(),
             imageUrl: rssItem.imageUrl || deterministicIgnImage(slug),
             excerpt: rssItem.description || '',
-            content: rssItem.description || `Read more: ${rssItem.link}`,
+            content: body,
             score: null,
             sourceName: 'IGN India',
             sourceUrl: rssItem.link,
-            aiGenerated: false,
+            aiGenerated,
             tags: [(rssItem.category || 'Gaming').toLowerCase()],
+            relatedArticles,
           },
         });
       }

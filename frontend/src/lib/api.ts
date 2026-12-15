@@ -76,13 +76,16 @@ export function normalizeGame(game: Game): NormalizedGame {
 
 export const api = {
   getContent: (
-    params?: { category?: string; page?: number; limit?: number },
+    params?: { category?: string; page?: number; limit?: number; search?: string; dateRange?: string; sort?: string },
     opts?: { signal?: AbortSignal },
   ) => {
     const searchParams = new URLSearchParams();
     if (params?.category) searchParams.set('category', params.category);
     if (params?.page) searchParams.set('page', String(params.page));
     if (params?.limit) searchParams.set('limit', String(params.limit));
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.dateRange) searchParams.set('dateRange', params.dateRange);
+    if (params?.sort) searchParams.set('sort', params.sort);
     return request<PaginatedResponse<ContentItem>>(
       `/api/v1/content?${searchParams}`,
       { signal: opts?.signal },
@@ -92,7 +95,12 @@ export const api = {
     request<{ data: ContentItem }>(`/api/v1/content/${slug}`),
   getCategories: (opts?: { signal?: AbortSignal }) =>
     request<{ data: Category[] }>('/api/v1/categories', { signal: opts?.signal }),
-  getVideos: () => request<PaginatedResponse<Video>>('/api/v1/videos'),
+  getVideos: (params?: { page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    return request<PaginatedResponse<Video>>(`/api/v1/videos?${searchParams}`);
+  },
   search: (q: string) =>
     request<SearchResponse>(`/api/v1/search?q=${encodeURIComponent(q)}`),
 
