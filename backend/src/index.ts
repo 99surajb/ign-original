@@ -30,6 +30,12 @@ import {
   apicalypseEscape,
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
+import {
+  discoverContent,
+  fetchGoogleTrends,
+  getSourceHealth,
+  updateSourceHealth,
+} from './lib/discovery-engine';
 import { fetchAndStoreYouTubeTrailers } from './lib/youtube-rss';
 import {
   fetchIGDBGames,
@@ -1446,10 +1452,11 @@ app.post('/api/v1/admin/categories', authenticate, requireAdmin, async (req, res
 
 app.get('/api/v1/content', async (req, res) => {
   try {
-    const { category, page = '1', limit = '20', search, dateRange, sort } = req.query;
+    const { category, page = '1', limit = '20', search, dateRange, sort, region } = req.query;
     const pageNum = parseInt(page as string, 10) || 1;
     const limitNum = parseInt(limit as string, 10) || 20;
     const offset = (pageNum - 1) * limitNum;
+    const regionQuery = typeof region === 'string' ? region : 'IN';
 
     // Build article list from SQLite + in-memory store (never depends on PostgreSQL)
     let allArticles: any[] = [];
@@ -1726,7 +1733,42 @@ app.get('/api/v1/content', async (req, res) => {
     }
 
     // Merge live items at the top
-    const merged = [...liveItems, ...allArticles];
+    let merged = [...liveItems, ...allArticles];
+
+    // Guarantee zero-empty categories: if a category is specified and has too few items,
+    // supplement with Google News RSS discovery data for that region
+    if (category && typeof category === 'string' && merged.length < limitNum) {
+      try {
+        const region = String(regionQuery || 'IN');
+        const discovered = await discoverContent({
+          region,
+          category: String(category),
+          page: 1,
+          limit: limitNum,
+        });
+        const existingSlugs = new Set(merged.map((a) => a.slug));
+        const newItems = discovered.items
+          .filter((item) => !existingSlugs.has(item.slug))
+          .map((item) => ({
+            id: item.id,
+            slug: item.slug,
+            title: item.title,
+            excerpt: item.summary,
+            body: item.summary,
+            category: item.category,
+            imageUrl: item.imageUrl,
+            publishedAt: item.publishedAt,
+            author: item.sourceName,
+            sourceName: item.sourceName,
+            sourceUrl: item.sourceUrl,
+            type: 'article',
+            score: null,
+          }));
+        merged = [...newItems, ...merged];
+      } catch (discErr) {
+        console.warn('Discovery supplement failed:', discErr.message);
+      }
+    }
 
     const total = merged.length;
     const paginated = merged.slice(offset, offset + limitNum);
@@ -1740,6 +1782,57 @@ app.get('/api/v1/content', async (req, res) => {
   }
 });
 
+/**
+ * Universal Discovery endpoint — merges Google News RSS + Google Trends + existing live providers
+ * Guarantees zero-empty categories by falling back to discovery data.
+ */
+app.get('/api/v1/discover', async (req, res) => {
+  try {
+    const { region = 'IN', category = 'all', page = '1', limit = '20', search } = req.query;
+    const result = await discoverContent({
+      region: String(region),
+      category: String(category),
+      page: parseInt(String(page), 10) || 1,
+      limit: parseInt(String(limit), 10) || 20,
+      search: typeof search === 'string' ? search : undefined,
+    });
+    res.json({
+      items: result.items,
+      trends: result.trends,
+      region: result.region,
+      page: result.page,
+      limit: result.limit,
+      total: result.total,
+      hasMore: result.hasMore,
+      sourceHealth: result.sourceHealth,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/trends', async (req, res) => {
+  try {
+    const { region = 'IN' } = req.query;
+    const trends = await fetchGoogleTrends(String(region));
+    res.json({
+      region: String(region),
+      trends,
+      count: trends.length,
+      fetchedAt: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/admin/source-health', async (_req, res) => {
+  try {
+    res.json(getSourceHealth());
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
 
 app.get('/api/v1/content/:slug', async (req, res) => {
   return handleContentDetail(req, res);

@@ -6,7 +6,8 @@ function slugify(text: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^-|-$/g, '')
+    .slice(0, 120);
 }
 
 import { AppShell } from '@/components/layout/AppShell';
@@ -63,6 +64,12 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [carouselAnime, setCarouselAnime] = useState<any[]>([]);
   const [carouselEsports, setCarouselEsports] = useState<any[]>([]);
   const [carouselDeals, setCarouselDeals] = useState<any[]>([]);
+
+  // Discover feed state
+  const [discoverItems, setDiscoverItems] = useState<any[]>([]);
+  const [discoverTrends, setDiscoverTrends] = useState<any[]>([]);
+  const [discoverRegion, setDiscoverRegion] = useState('IN');
+  const [discoverLoading, setDiscoverLoading] = useState(false);
 
   // Compute countdowns immediately for mostAnticipated games
   const computeCountdowns = () => {
@@ -149,6 +156,23 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             if (animeRes.status === 'fulfilled') setCarouselAnime(animeRes.value.data || []);
             if (esportsRes.status === 'fulfilled') setCarouselEsports(esportsRes.value.data || []);
             if (dealsRes.status === 'fulfilled') setCarouselDeals(dealsRes.value.data || []);
+
+            // Fetch discover feed + trends (non-blocking)
+            setDiscoverLoading(true);
+            Promise.allSettled([
+              api.getDiscover({ region: discoverRegion, limit: 10 }),
+              api.getTrends({ region: discoverRegion }),
+            ]).then(([discRes, trendsRes]) => {
+              if (!mounted) return;
+              if (discRes.status === 'fulfilled') {
+                setDiscoverItems(discRes.value.items || []);
+                setDiscoverTrends(discRes.value.trends || []);
+              }
+              if (trendsRes.status === 'fulfilled' && discRes.status !== 'fulfilled') {
+                setDiscoverTrends(trendsRes.value.trends || []);
+              }
+              setDiscoverLoading(false);
+            });
           });
         }
       } catch (err: any) {
@@ -248,6 +272,13 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
     );
   };
 
+  const REGIONS = [
+    { label: 'India', value: 'IN' },
+    { label: 'Global', value: 'GLOBAL' },
+    { label: 'US', value: 'US' },
+    { label: 'UK', value: 'GB' },
+  ];
+
   return (
     <AppShell sidebarOpen={sidebarOpen ?? true} onToggle={onToggle}>
       <main className="tr-main">
@@ -297,7 +328,6 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     }}
                     onClick={() => {
                       setActiveVideo({ videoId, title: video.title });
-                      // Smooth scroll to theater
                       setTimeout(() => {
                         const theater = document.querySelector('.tr-theater');
                         if (theater) {
@@ -454,8 +484,130 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           )}
         </section>
 
+        {/* 2. Discover Feed */}
+        <section style={{ marginBottom: 'var(--space-10)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Discover</h2>
+            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+              {REGIONS.map((r) => (
+                <button
+                  key={r.value}
+                  onClick={() => { setDiscoverRegion(r.value); setDiscoverLoading(true); }}
+                  style={{
+                    fontSize: 'var(--text-xs)',
+                    fontWeight: 'var(--font-weight-medium)',
+                    color: discoverRegion === r.value ? '#ffffff' : 'var(--text-secondary)',
+                    backgroundColor: discoverRegion === r.value ? 'var(--color-primary)' : 'transparent',
+                    border: 'none',
+                    padding: 'var(--space-0.5) var(--space-2)',
+                    borderRadius: 'var(--radius-md)',
+                    cursor: 'pointer',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {discoverLoading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)' }}>
+              <LoadingSpinner size="sm" label="Loading discover..." />
+            </div>
+          ) : discoverItems.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--text-muted)' }}>
+              No discover content available for {discoverRegion}.
+            </div>
+          ) : (
+            <>
+              {/* Rising Trends Pills */}
+              {discoverTrends.length > 0 && (
+                <div style={{ marginBottom: 'var(--space-4)', overflowX: 'auto', paddingBottom: 'var(--space-2)' }}>
+                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: 'var(--space-2)' }}>
+                    Rising Trends
+                  </span>
+                  <div style={{ display: 'flex', gap: 'var(--space-2)', animation: 'marquee 20s linear infinite' }}>
+                    {discoverTrends.slice(0, 8).map((trend, i) => (
+                      <button
+                        key={`trend-${i}`}
+                        onClick={() => {
+                          // Search for this trend in discover
+                          setDiscoverLoading(true);
+                          api.getDiscover({ region: discoverRegion, search: trend.query, limit: 10 }).then((res) => {
+                            setDiscoverItems(res.value.items || []);
+                            setDiscoverLoading(false);
+                          }).catch(() => setDiscoverLoading(false));
+                        }}
+                        style={{
+                          fontSize: 'var(--text-xs)',
+                          fontWeight: 'var(--font-weight-medium)',
+                          color: 'var(--text-primary)',
+                          backgroundColor: 'var(--bg-surface)',
+                          border: '1px solid var(--border-primary)',
+                          borderRadius: 'var(--radius-lg)',
+                          padding: 'var(--space-0.5) var(--space-2)',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        #{trend.query}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* Discover Cards */}
+              <div className="tr-grid-4">
+                {discoverItems.map((item, i) => (
+                  <article key={`discover-${i}`} className="tr-card" style={{ cursor: 'pointer' }}>
+                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(i + 8); }}
+                        />
+                      ) : (
+                        <img src={fallbackImage(i + 8)} alt={item.title} className="tr-thumb-16x9" loading="lazy" referrerPolicy="no-referrer" />
+                      )}
+                      {item.isTrending && (
+                        <div style={{ position: 'absolute', top: '8px', left: '8px', backgroundColor: '#BF1313', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                          Trending
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ padding: '12px' }}>
+                      <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)', display: 'block' }}>
+                        {item.category}
+                      </div>
+                      <Link
+                        to={`/articles/${item.slug}`}
+                        style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginBottom: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+                      >
+                        {item.title}
+                      </Link>
+                      <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>
+                        <span>{item.sourceName}</span>
+                        {item.sourceName && <span>•</span>}
+                        <span>{item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
+                      </div>
+                      <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 'var(--text-sm-line-height)', margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {item.summary || 'No summary available.'}
+                      </p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+
         {featured && featured.length > 0 && (
-          <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-8)' }}>
+          <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-10)' }}>
             <Link to={`/articles/${featured[0].slug}`} style={{ display: 'block', textDecoration: 'none' }}>
               <img
                 src={getBestImage(featured[0])}
@@ -474,7 +626,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         {/* 3. 4-Card Featured Strip (.tr-grid-4) */}
         {featured && featured.slice(1, 5).length > 0 && (
-          <section style={{ marginBottom: 'var(--space-8)' }}>
+          <section style={{ marginBottom: 'var(--space-10)' }}>
             <div className="tr-grid-4">
               {featured.slice(1, 5).map((item: any, i: number) => (
                 <article key={`featured-strip-${i}`} className="tr-card">
@@ -510,7 +662,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         {/* 4. Popular Right Now (.tr-grid-5) */}
         {popularGamesList.length > 0 && (
-          <section style={{ marginBottom: 'var(--space-8)' }}>
+          <section style={{ marginBottom: 'var(--space-10)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Popular Right Now</h2>
             </div>
@@ -549,7 +701,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         {/* 5. Top Stories (.tr-grid-4) */}
         {dedupedTopStories.length > 0 && (
-          <section style={{ marginBottom: 'var(--space-8)' }}>
+          <section style={{ marginBottom: 'var(--space-10)' }}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
             <div className="tr-grid-4">
               {dedupedTopStories.slice(0, 4).map((item: any, i: number) => (
@@ -586,7 +738,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         {/* 6. Latest Reviews (.tr-grid-4) */}
         {reviewsList.length > 0 && (
-          <section style={{ marginBottom: 'var(--space-8)' }}>
+          <section style={{ marginBottom: 'var(--space-10)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Latest Reviews</h2>
             </div>
@@ -627,7 +779,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         {/* 7. Most Anticipated Countdowns — IGDB (.tr-grid-2) */}
         {mostAnticipatedList.length > 0 && (
-          <section style={{ marginBottom: 'var(--space-8)' }}>
+          <section style={{ marginBottom: 'var(--space-10)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Most Anticipated</h2>
             </div>
@@ -669,7 +821,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         {/* 8. Upcoming Games (.tr-grid-5) */}
         {upcomingGamesList.length > 0 && (
-          <section style={{ marginBottom: 'var(--space-8)' }}>
+          <section style={{ marginBottom: 'var(--space-10)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Upcoming Games</h2>
             </div>

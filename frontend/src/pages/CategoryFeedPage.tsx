@@ -29,6 +29,14 @@ export default function CategoryFeedPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [dateRange, setDateRange] = useState('all');
   const [sort, setSort] = useState('newest');
+  const [region, setRegion] = useState('IN');
+
+  const REGIONS = [
+    { label: 'India', value: 'IN' },
+    { label: 'Global', value: 'GLOBAL' },
+    { label: 'US', value: 'US' },
+    { label: 'UK', value: 'GB' },
+  ];
 
   useEffect(() => {
     if (!categorySlug) return;
@@ -56,6 +64,7 @@ export default function CategoryFeedPage() {
               search: searchQuery || undefined,
               dateRange,
               sort,
+              region,
             },
             { signal: controller.signal },
           ),
@@ -112,7 +121,7 @@ export default function CategoryFeedPage() {
     return () => {
       mounted = false;
     };
-  }, [categorySlug, searchQuery, dateRange, sort]);
+  }, [categorySlug, searchQuery, dateRange, sort, region]);
 
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
@@ -126,6 +135,7 @@ export default function CategoryFeedPage() {
         search: searchQuery || undefined,
         dateRange,
         sort,
+        region,
       });
       let items: any[] = [];
       const cr: any = res;
@@ -226,6 +236,29 @@ export default function CategoryFeedPage() {
             <option value="popular">Popular</option>
             <option value="rating">Top Rated</option>
           </select>
+          <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginBottom: 'var(--space-2)' }}>
+            <span style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Region:</span>
+            {REGIONS.map((r) => (
+              <button
+                key={r.value}
+                onClick={() => setRegion(r.value)}
+                style={{
+                  fontSize: 'var(--text-xs)',
+                  fontWeight: 'var(--font-weight-medium)',
+                  color: region === r.value ? '#ffffff' : 'var(--text-secondary)',
+                  backgroundColor: region === r.value ? 'var(--color-primary)' : 'transparent',
+                  border: 'none',
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-md)',
+                  cursor: 'pointer',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <CategoryHeader

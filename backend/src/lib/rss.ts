@@ -130,6 +130,11 @@ async function extractImageUrl(
   item: string,
   itemLink: string,
 ): Promise<string | undefined> {
+  // Skip og:image fetch for Google News redirect URLs — they're redirect wrappers
+  if (itemLink && itemLink.includes('news.google.com/rss/articles/')) {
+    return undefined;
+  }
+
   let img = extractAttr(item, 'media:content', 'url');
   if (img && img.startsWith('http')) return img;
 

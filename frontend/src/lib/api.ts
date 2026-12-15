@@ -180,6 +180,22 @@ export const api = {
   },
   getTrendingTicker: () => request<PaginatedResponse<any>>('/api/v1/trending-ticker'),
 
+  /* --- Discovery Engine endpoints --- */
+  getDiscover: (params?: { region?: string; category?: string; page?: number; limit?: number; search?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.region) searchParams.set('region', params.region);
+    if (params?.category) searchParams.set('category', params.category);
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    if (params?.search) searchParams.set('search', params.search);
+    return request<any>(`/api/v1/discover?${searchParams}`);
+  },
+  getTrends: (params?: { region?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.region) searchParams.set('region', params.region);
+    return request<any>(`/api/v1/trends?${searchParams}`);
+  },
+
   /* --- Homepage aggregation with graceful fallbacks --- */
   getHomepage: async () => {
     // Try dedicated homepage endpoint first
