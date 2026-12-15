@@ -185,16 +185,18 @@ async function main() {
   for (let i = 0; i < tsCount; i++) {
     const img = topStoryImgs.nth(i);
     const box = await img.boundingBox();
+    const src = await img.evaluate((el) => el.src);
     const nw = await img.evaluate((el) => el.naturalWidth);
     const h = box ? Math.round(box.height) : 0;
-    if (h < 50 || nw === 0) {
+    const isSvgFallback = src.startsWith('data:image/svg');
+    if (h < 50 || nw === 0 || isSvgFallback) {
       tsPass = false;
-      console.log(`  Top Story img ${i}: height=${h}, naturalWidth=${nw} - FAIL`);
+      console.log(`  Top Story img ${i}: height=${h}, naturalWidth=${nw}, svg=${isSvgFallback} - FAIL`);
     } else {
       console.log(`  Top Story img ${i}: height=${h}, naturalWidth=${nw} - OK`);
     }
   }
-  check('Top Stories thumbnails have height >= 50 and naturalWidth > 0', tsPass);
+  check('Top Stories thumbnails have height >= 50, naturalWidth > 0, and are not SVG fallbacks', tsPass);
 
   // Check 9: Zero broken thumbnails in Latest News (.tr-news-thumb)
   console.log('\n--- Check 9: Latest News thumbnails ---');
@@ -204,16 +206,18 @@ async function main() {
   for (let i = 0; i < ntCount; i++) {
     const img = newsThumbs.nth(i);
     const box = await img.boundingBox();
+    const src = await img.evaluate((el) => el.src);
     const nw = await img.evaluate((el) => el.naturalWidth);
     const h = box ? Math.round(box.height) : 0;
-    if (h < 50 || nw === 0) {
+    const isSvgFallback = src.startsWith('data:image/svg');
+    if (h < 50 || nw === 0 || isSvgFallback) {
       ntPass = false;
-      console.log(`  News thumb ${i}: height=${h}, naturalWidth=${nw} - FAIL`);
+      console.log(`  News thumb ${i}: height=${h}, naturalWidth=${nw}, svg=${isSvgFallback} - FAIL`);
     } else {
       console.log(`  News thumb ${i}: height=${h}, naturalWidth=${nw} - OK`);
     }
   }
-  check('Latest News thumbnails have height >= 50 and naturalWidth > 0', ntPass);
+  check('Latest News thumbnails have height >= 50, naturalWidth > 0, and are not SVG fallbacks', ntPass);
 
   // Check 6: Save screenshot
   console.log('\n--- Check 6: Screenshot ---');

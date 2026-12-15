@@ -537,6 +537,85 @@ app.get('/api/v1/img', async (req, res) => {
   }
 });
 
+// ============================================================
+// IMAGE PROXY (dedicated route for RSS images with hotlink protection)
+// ============================================================
+const IMAGE_PROXY_ALLOWED_HOSTS = [
+  'sm.ign.com',
+  'ignimgs.com',
+  'assets-prd.ignimgs.com',
+  'i.ytimg.com',
+];
+
+function isImageProxyAllowedHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return IMAGE_PROXY_ALLOWED_HOSTS.some(
+      (h) => host === h || host.endsWith('.' + h)
+    );
+  } catch (e: any) {
+    return false;
+  }
+}
+
+app.get('/api/v1/image-proxy', async (req, res) => {
+  try {
+    const { url } = req.query;
+    const imageUrl = typeof url === 'string' ? url : '';
+
+    if (!imageUrl || !isImageProxyAllowedHost(imageUrl)) {
+      res.status(400).json({ error: 'invalid_or_blocked_image_url', code: 400 });
+      return;
+    }
+
+    const cacheKey = `proxy:${imageUrl}`;
+    const cached = imageCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      res.set('Content-Type', cached.contentType);
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.send(cached.buffer);
+    }
+
+    try {
+      const upstream = await fetch(imageUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+          'Referer': 'https://in.ign.com/',
+          'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+
+      if (!upstream.ok || upstream.status !== 200) {
+        res.status(upstream.status).json({ error: 'upstream_fetch_failed', code: upstream.status });
+        return;
+      }
+
+      const arrayBuffer = await upstream.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      if (buffer.length < 500) {
+        res.status(400).json({ error: 'image_too_small', code: 400 });
+        return;
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+      imageCache.set(cacheKey, {
+        buffer,
+        contentType,
+        expiresAt: Date.now() + IMAGE_CACHE_TTL,
+      });
+      res.set('Content-Type', contentType);
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.send(buffer);
+    } catch (err: any) {
+      res.status(502).json({ error: 'proxy_fetch_error', message: err.message, code: 502 });
+    }
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+
 // Helper: wrap any image URL through the proxy
 function proxyImageUrl(url: string | undefined, title: string, type: 'wide' | 'cover' = 'wide'): string {
   if (!url) return `/api/v1/img?title=${encodeURIComponent(title)}&type=${type}`;
@@ -1708,17 +1787,33 @@ app.get('/api/v1/homepage', async (req, res) => {
           const excerpt = rawExcerpt.slice(0, 165) + (rawExcerpt.length > 165 ? '...' : '');
           const rawBody = stripHtml(decodeHTMLEntities(encodedContent || description || item.title || ''));
 
-          // Infer category from link path or <category> tags
+          // Infer category from link path, then title keywords
           let category = 'Gaming';
           const link = item.link || '';
           const linkLower = link.toLowerCase();
+          const titleLower = (item.title || '').toLowerCase();
           if (linkLower.includes('/movies/')) category = 'Movies';
           else if (linkLower.includes('/tv/')) category = 'TV';
           else if (linkLower.includes('/anime/')) category = 'Anime';
           else if (linkLower.includes('/tech/')) category = 'Tech';
           else if (linkLower.includes('/reviews/')) category = 'Reviews';
           else if (linkLower.includes('/gaming/')) category = 'Gaming';
+          else {
+            // Title keyword fallback
+            const movieKw = ['avengers', 'hunger games', 'movie', 'trailer', 'netflix', 'film', 'cinema', 'premiere', 'box office'];
+            const animeKw = ['anime', 'manga', 'one piece', 'naruto', 'dragon ball', 'attack on titan', 'jojo', 'demon slayer'];
+            const tvKw = ['series', 'episode', 'season', 'show', 'hbo', 'showtime', 'amazon prime', 'disney+'];
+            const techKw = ['iphone', 'android', 'gadget', 'console', 'playstation', 'xbox', 'nintendo', 'gpu', 'cpu', 'rtx', 'amd', 'nvidia'];
+            const comicsKw = ['marvel', 'dc ', 'comic', 'superhero', 'spider-man', 'batman', 'superman', 'x-men', 'justice league'];
+            if (movieKw.some((kw) => titleLower.includes(kw))) category = 'Movies';
+            else if (animeKw.some((kw) => titleLower.includes(kw))) category = 'Anime';
+            else if (tvKw.some((kw) => titleLower.includes(kw))) category = 'TV';
+            else if (techKw.some((kw) => titleLower.includes(kw))) category = 'Tech';
+            else if (comicsKw.some((kw) => titleLower.includes(kw))) category = 'Comics';
+          }
 
+          const rssImageUrl =
+            imageUrl || proxyImageUrl(undefined, title, 'wide');
           return {
             id: `rss-${slug}`,
             slug,
@@ -1726,7 +1821,9 @@ app.get('/api/v1/homepage', async (req, res) => {
             excerpt,
             body: rawBody,
             category,
-            imageUrl: imageUrl || proxyImageUrl(undefined, title, 'wide'),
+            imageUrl: rssImageUrl,
+            coverImageUrl: rssImageUrl,
+            thumbnail: rssImageUrl,
             publishedAt: item.pubDate || new Date().toISOString(),
             author: 'IGN India Staff',
             sourceName: 'IGN India',
@@ -1774,17 +1871,30 @@ app.get('/api/v1/homepage', async (req, res) => {
       });
 
     // Top stories — next 4, deduplicated against featured
-    const topStories = allArticles
+    const topStoriesRaw = allArticles
       .filter((i: any) => !featuredSlugSet.has(i.slug))
-      .slice(0, 4)
-      .map((i: any) => ({
-        ...i,
-        imageUrl: i.imageUrl || ensureImageUrl(i),
-      }));
+      .slice(0, 4);
 
-    // Latest news — 30+ non-review items with non-empty excerpt and slug, deduplicated
+    const topStoriesSlugSet = new Set(topStoriesRaw.map((i: any) => i.slug));
+
+    const topStories = topStoriesRaw.map((i: any) => ({
+      ...i,
+      imageUrl: i.imageUrl || ensureImageUrl(i),
+    }));
+
+    // Latest news — 30+ non-review items with non-empty excerpt and slug, deduplicated against featured AND topStories
     const latestNews = allArticles
-      .filter((i: any) => i.type !== 'review' && !featuredSlugSet.has(i.slug) && i.imageUrl && i.publishedAt && i.excerpt && i.excerpt.length > 0)
+      .filter(
+        (i: any) =>
+          i.type !== 'review' &&
+          !featuredSlugSet.has(i.slug) &&
+          !topStoriesSlugSet.has(i.slug) &&
+          i.imageUrl &&
+          i.publishedAt &&
+          i.excerpt &&
+          i.excerpt.length > 0
+      )
+      .slice(0, 30)
       .slice(0, 30)
       .map((i: any) => ({
         ...i,
@@ -1795,9 +1905,8 @@ app.get('/api/v1/homepage', async (req, res) => {
     // (OpenCritic 0-100, scoreScale: 100, tier) or IGN review articles (score 7-10, scoreScale: 10)
     const reviews = allArticles
       .filter((i: any) => {
-        const hasNumericScore = typeof i.score === 'number' && !isNaN(i.score);
-        const isReviewType = i.type === 'review' || i.category === 'review' || /review/i.test(i.title || '');
-        return hasNumericScore || isReviewType;
+        // Restrict to items with a valid numeric score only
+        return typeof i.score === 'number' && i.score > 0;
       })
       .slice(0, 4)
       .map((i: any) => ({

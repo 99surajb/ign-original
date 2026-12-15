@@ -29,6 +29,11 @@ function fallbackImage(index: number): string {
   return FALLBACK_IMAGES[index % FALLBACK_IMAGES.length];
 }
 
+// Get the best available image URL from an item, checking all image keys
+function getBestImage(item: any): string | undefined {
+  return item?.imageUrl || item?.coverImageUrl || item?.thumbnail || undefined;
+}
+
 interface HomePageData {
   featured: any | null;
   latestNews: any[];
@@ -309,7 +314,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-8)' }}>
             <Link to={`/articles/${featured[0].slug}`} style={{ display: 'block', textDecoration: 'none' }}>
               <img
-                src={featured[0].imageUrl}
+                src={getBestImage(featured[0])}
                 alt={featured[0].title}
                 loading="eager"
                 referrerPolicy="no-referrer"
@@ -332,7 +337,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                   <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                     {item.imageUrl ? (
                       <img
-                        src={item.imageUrl}
+                        src={getBestImage(item)}
                         alt={item.title}
                         className="tr-thumb-16x9"
                         loading="lazy"
@@ -408,7 +413,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                   <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                     {item.imageUrl ? (
                       <img
-                        src={item.imageUrl}
+                        src={getBestImage(item)}
                         alt={item.title}
                         className="tr-thumb-16x9"
                         loading="lazy"
@@ -447,7 +452,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                   <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                     {review.imageUrl ? (
                       <img
-                        src={review.imageUrl}
+                        src={getBestImage(review)}
                         alt={review.title}
                         className="tr-thumb-16x9"
                         loading="lazy"
@@ -590,7 +595,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                 <article key={`news-row-${i}`} className="tr-news-row" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', height: 'auto', maxHeight: 'none', display: 'flex', flexDirection: 'row' }}>
                   {item.imageUrl ? (
                     <img
-                      src={item.imageUrl}
+                      src={getBestImage(item)}
                       alt={item.title}
                       className="tr-news-thumb"
                       loading="lazy"

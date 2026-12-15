@@ -25,7 +25,7 @@
     {
       "name": ".tr-news-body visible text length > 20",
       "status": "PASS",
-      "detail": "got 263"
+      "detail": "got 251"
     },
     {
       "name": "Clicking Load More increases news row count",
@@ -45,7 +45,7 @@
     {
       "name": "Typing \"gta\" displays clickable search results",
       "status": "PASS",
-      "detail": "got 1"
+      "detail": "got 21"
     },
     {
       "name": "First search result is visible",
@@ -58,12 +58,12 @@
       "detail": "found 0"
     },
     {
-      "name": "Top Stories thumbnails have height >= 50 and naturalWidth > 0",
+      "name": "Top Stories thumbnails have height >= 50, naturalWidth > 0, and are not SVG fallbacks",
       "status": "PASS",
       "detail": ""
     },
     {
-      "name": "Latest News thumbnails have height >= 50 and naturalWidth > 0",
+      "name": "Latest News thumbnails have height >= 50, naturalWidth > 0, and are not SVG fallbacks",
       "status": "PASS",
       "detail": ""
     }

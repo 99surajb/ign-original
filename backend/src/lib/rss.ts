@@ -21,6 +21,8 @@ export interface RSSFeedItem {
   pubDate?: string;
   guid?: string;
   imageUrl?: string;
+  coverImageUrl?: string;
+  thumbnail?: string;
 }
 
 export interface RSSFeedSource {
@@ -232,6 +234,39 @@ async function getIGDBCoverFallback(): Promise<string | null> {
 /**
  * Fetch and parse a single RSS feed, returning normalized items.
  */
+/**
+ * Infer category from RSS item link URL path and title keywords.
+ * Checks link path segments first, then title keywords, falling back to 'gaming'.
+ */
+function inferCategory(link: string, title: string): string {
+  const linkLower = link.toLowerCase();
+  const titleLower = title.toLowerCase();
+
+  // Check link URL path segments
+  if (linkLower.includes('/movies/')) return 'movies';
+  if (linkLower.includes('/tv/')) return 'tv';
+  if (linkLower.includes('/anime/')) return 'anime';
+  if (linkLower.includes('/tech/')) return 'tech';
+  if (linkLower.includes('/comics/')) return 'comics';
+  if (linkLower.includes('/reviews/')) return 'reviews';
+  if (linkLower.includes('/gaming/')) return 'gaming';
+
+  // Check title keywords
+  const movieKeywords = ['avengers', 'hunger games', 'movie', 'trailer', 'netflix', 'film', 'cinema', 'premiere', 'box office'];
+  const animeKeywords = ['anime', 'manga', 'one piece', 'naruto', 'dragon ball', 'attack on titan', 'jojo', 'demon slayer'];
+  const tvKeywords = ['series', 'episode', 'season', 'show', 'hbo', 'showtime', 'amazon prime', 'disney+'];
+  const techKeywords = ['iphone', 'android', 'gadget', 'console', 'playstation', 'xbox', 'nintendo', 'gpu', 'cpu', 'rtx', 'amd', 'nvidia'];
+  const comicsKeywords = ['marvel', 'dc ', 'comic', 'superhero', 'spider-man', 'batman', 'superman', 'x-men', 'justice league'];
+
+  if (movieKeywords.some((kw) => titleLower.includes(kw))) return 'movies';
+  if (animeKeywords.some((kw) => titleLower.includes(kw))) return 'anime';
+  if (tvKeywords.some((kw) => titleLower.includes(kw))) return 'tv';
+  if (techKeywords.some((kw) => titleLower.includes(kw))) return 'tech';
+  if (comicsKeywords.some((kw) => titleLower.includes(kw))) return 'comics';
+
+  return 'gaming';
+}
+
 async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
   try {
     const res = await fetch(source.url, {
@@ -271,13 +306,19 @@ async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
         imageUrl = igdbFallback || undefined;
       }
 
+      const category = inferCategory(link, title);
+      const itemImageUrl = imageUrl || undefined;
+
       results.push({
         title,
         link,
         description,
         pubDate,
         guid,
-        imageUrl,
+        imageUrl: itemImageUrl,
+        coverImageUrl: itemImageUrl,
+        thumbnail: itemImageUrl,
+        category,
       });
     }
 
