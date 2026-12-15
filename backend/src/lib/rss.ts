@@ -190,6 +190,20 @@ function slugify(title: string): string {
 }
 
 /**
+ * Deterministically map an article slug to one of the 50 cataloged IGN scraped
+ * images (/scraped-images/img_01.jpg .. img_50.jpg) so RSS items without a
+ * feed image always get a real photo thumbnail instead of a dark SVG box.
+ */
+function deterministicIgnImage(slug: string): string {
+  let hash = 0;
+  for (let i = 0; i < slug.length; i++) {
+    hash = ((hash << 5) - hash + slug.charCodeAt(i)) | 0;
+  }
+  const idx = Math.abs(hash) % 50 + 1;
+  return `/scraped-images/img_${String(idx).padStart(2, '0')}.jpg`;
+}
+
+/**
  * Parse a pubDate string into a Date. Falls back to now if unparseable.
  */
 function parseDate(dateStr?: string): Date {
@@ -301,9 +315,14 @@ async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
       // Extract image URL from the item
       let imageUrl = await extractImageUrl(item, link);
 
-      // If still no image, attach a live IGDB cover fallback
-      if (!imageUrl || !imageUrl.startsWith('http')) {
-        imageUrl = igdbFallback || undefined;
+      // Route real RSS images through /api/v1/image-proxy (hotlink-safe)
+      if (imageUrl && imageUrl.startsWith('http')) {
+        imageUrl = `/api/v1/image-proxy?url=${encodeURIComponent(imageUrl)}`;
+      }
+
+      // If no image in feed XML, use deterministic IGN scraped image (real photo, not SVG)
+      if (!imageUrl || !imageUrl.startsWith('/api/v1/image-proxy')) {
+        imageUrl = deterministicIgnImage(slugify(title));
       }
 
       const category = inferCategory(link, title);

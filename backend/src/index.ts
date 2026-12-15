@@ -41,6 +41,23 @@ function slugify(text: string): string {
     .replace(/^-|-$/g, '');
 }
 
+
+/**
+ * Deterministically map an article slug to one of the 50 cataloged IGN scraped
+ * images (/scraped-images/img_01.jpg .. img_50.jpg) so RSS items without a
+ * feed image always get a real photo thumbnail instead of a dark SVG box.
+ */
+function deterministicIgnImage(slug: string): string {
+  let hash = 0;
+  for (let k = 0; k < slug.length; k++) {
+    hash = ((hash << 5) - hash + slug.charCodeAt(k)) | 0;
+  }
+  const idx = Math.abs(hash) % 50 + 1;
+  return `/scraped-images/img_${String(idx).padStart(2, '0')}.jpg`;
+}
+
+
+
 // ============================================================
 // LOAD & NORMALIZE SCRAPED IGN ARTICLES ON STARTUP
 // ============================================================
@@ -171,7 +188,7 @@ async function fetchIGNRSS(): Promise<RSSItem[]> {
       const titleMatch = itemXml.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       const linkMatch = itemXml.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
       const pubDateMatch = itemXml.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
-      const mediaMatch = itemXml.match(/<media:content[^>]*url="([^"]+)"/i);
+      const mediaMatch = itemXml.match(/<media:content[^>]*url="([^"]+)"/i) || itemXml.match(/<enclosure[^>]*url="([^"]+)"/i);
       const encodedMatch = itemXml.match(/<content:encoded[\s\S]*?<\/content:encoded>/i);
       const descMatch = itemXml.match(/<description[^>]*>([\s\S]*?)<\/description>/i);
       items.push({
@@ -621,7 +638,16 @@ function proxyImageUrl(url: string | undefined, title: string, type: 'wide' | 'c
   if (!url) return `/api/v1/img?title=${encodeURIComponent(title)}&type=${type}`;
   // If it's already a local path or our proxy, return as-is
   if (url.startsWith('/') || url.startsWith('/api/v1/img')) return url;
-  return `/api/v1/img?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&type=${type}`;
+      // External URL — route sm.ign.com through image-proxy, others through img proxy
+      try {
+        const host = new URL(url).hostname;
+        const isIgnHost = /sm\.ign\.com|ignimgs\.com|assets-prd\.ignimgs\.com/i.test(host);
+        return isIgnHost
+          ? `/api/v1/image-proxy?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&type=${type}`
+          : `/api/v1/img?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&type=${type}`;
+      } catch (e: any) {
+        return `/api/v1/img?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&type=${type}`;
+      }
 }
 
 // ============================================================
@@ -1771,6 +1797,7 @@ app.get('/api/v1/homepage', async (req, res) => {
           const imgMatch = encodedContent.match(/<img[^>]+src=["']([^"']+)["']/i) ||
             description.match(/<img[^>]+src=["']([^"']+)["']/i);
           if (imgMatch) {
+        console.log(`RSS img debug: title=${title.slice(0,30)}, imgMatch=${!!imgMatch}, media=${!!item['media:content']}, imageUrl=${imageUrl}`);
             imageUrl = proxyImageUrl(imgMatch[1], title, 'wide');
           } else if (item['media:content']) {
             imageUrl = proxyImageUrl(item['media:content'], title, 'wide');
@@ -1813,7 +1840,7 @@ app.get('/api/v1/homepage', async (req, res) => {
           }
 
           const rssImageUrl =
-            imageUrl || proxyImageUrl(undefined, title, 'wide');
+            imageUrl || deterministicIgnImage(slug);
           return {
             id: `rss-${slug}`,
             slug,
