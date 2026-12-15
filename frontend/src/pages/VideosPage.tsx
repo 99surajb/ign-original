@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { api } from '@/lib/api';
 import { LoadingSpinner, ErrorState } from '@/components';
+import { VideoModal } from '@/components/home/VideoModal';
 
 export default function VideosPage() {
   const [videos, setVideos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<{ videoId: string; title: string } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -32,6 +34,11 @@ export default function VideosPage() {
       mounted = false;
     };
   }, []);
+
+  const openVideo = (videoId: string, title: string) => {
+    setActiveVideo({ videoId, title });
+    setModalOpen(true);
+  };
 
   if (loading) {
     return (
@@ -85,6 +92,10 @@ export default function VideosPage() {
                 borderRadius: 'var(--radius-xl)',
                 overflow: 'hidden',
                 transition: 'all var(--transition-base)',
+                cursor: 'pointer',
+              }}
+              onClick={() => {
+                if (video.videoId) openVideo(video.videoId, video.title);
               }}
             >
               <div
@@ -105,10 +116,12 @@ export default function VideosPage() {
                     Video
                   </div>
                 )}
+                <div style={{ position: 'absolute', bottom: 'var(--space-2)', right: 'var(--space-2)', backgroundColor: 'rgba(10,10,15,0.85)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)' }}>
+                  PLAY
+                </div>
               </div>
               <div style={{ padding: 'var(--space-4)', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                <Link
-                  to={`/videos/${video.slug}`}
+                <div
                   style={{
                     fontSize: 'var(--text-lg)',
                     fontWeight: 'var(--font-weight-bold)',
@@ -123,7 +136,7 @@ export default function VideosPage() {
                   }}
                 >
                   {video.title}
-                </Link>
+                </div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-2)' }}>
                   {video.category?.name || 'Gaming'}
                 </div>
@@ -151,6 +164,13 @@ export default function VideosPage() {
           )}
         </div>
       </section>
+
+      <VideoModal
+        isOpen={modalOpen}
+        onClose={() => { setModalOpen(false); setActiveVideo(null); }}
+        videoId={activeVideo?.videoId || ''}
+        title={activeVideo?.title || ''}
+      />
     </AppShell>
   );
 }

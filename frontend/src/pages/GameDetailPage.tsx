@@ -66,6 +66,7 @@ export default function GameDetailPage() {
 
   const score = game.aggregatedRating ?? game.rating ?? 0;
   const screenshots = game.screenshotImageUrls?.slice(0, 6) || [];
+  const heroImage = game.backdropImageUrl || screenshots[0] || game.coverImageUrl || FALLBACK_IMAGE;
 
   return (
     <AppShell>
@@ -84,9 +85,9 @@ export default function GameDetailPage() {
                 marginBottom: 'var(--space-6)',
               }}
             >
-              {game.coverImageUrl ? (
+              {heroImage ? (
                 <img
-                  src={game.coverImageUrl}
+                  src={heroImage}
                   alt={game.title}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   onError={(e) => {
@@ -149,23 +150,54 @@ export default function GameDetailPage() {
               {game.excerpt || 'No summary available.'}
             </p>
 
-            <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-8)' }}>
-              <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-primary)' }}>
-                Critic Score
-              </span>
-              <ScoreHexagon score={Math.round(score)} size="md" />
-              {game.aggregatedRating && (
-                <>
-                  <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-primary)' }}>
-                    User Score
-                  </span>
-                  <ScoreHexagon score={Math.round(game.rating || score)} size="md" />
-                </>
-              )}
-            </div>
+            {score > 0 && (
+              <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-8)' }}>
+                <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-primary)' }}>
+                  Critic Score
+                </span>
+                <ScoreHexagon score={Math.round(score)} size="md" />
+                {game.aggregatedRating && (
+                  <>
+                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-primary)' }}>
+                      User Score
+                    </span>
+                    <ScoreHexagon score={Math.round(game.rating || score)} size="md" />
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <aside className="game-detail-sidebar">
+            {/* Portrait cover image in sidebar */}
+            <div style={{ marginBottom: 'var(--space-6)' }}>
+              <div
+                style={{
+                  width: '100%',
+                  aspectRatio: '3/4',
+                  backgroundColor: 'var(--bg-tertiary)',
+                  borderRadius: 'var(--radius-xl)',
+                  overflow: 'hidden',
+                  border: '1px solid var(--border-primary)',
+                }}
+              >
+                {game.coverImageUrl ? (
+                  <img
+                    src={game.coverImageUrl}
+                    alt={game.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = FALLBACK_IMAGE;
+                    }}
+                  />
+                ) : (
+                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>
+                    No cover art
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div style={{ marginBottom: 'var(--space-6)' }}>
               <h3
                 style={{

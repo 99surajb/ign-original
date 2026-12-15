@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import {
   CategoryHeader,
@@ -15,7 +15,9 @@ import type { NormalizedGame } from '@/lib/types';
 
 export default function CategoryFeedPage() {
   const { slug } = useParams<{ slug: string }>();
-  const categorySlug = slug || '';
+  const { pathname } = useLocation();
+  // Routes like /gaming, /anime have no :slug param — derive categorySlug from pathname
+  const categorySlug = slug || pathname.replace(/^\//, '').split('/')[0] || '';
   const [category, setCategory] = useState<any>(null);
   const [content, setContent] = useState<any[]>([]);
   const [games, setGames] = useState<NormalizedGame[]>([]);

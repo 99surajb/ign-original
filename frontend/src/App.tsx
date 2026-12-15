@@ -43,6 +43,7 @@ function App() {
               <Route path="/articles/:slug" element={<ArticleDetailPage />} />
               <Route path="/reviews/:slug" element={<ArticleDetailPage />} />
               <Route path="/videos" element={<VideosPage />} />
+              <Route path="/videos/:videoId" element={<VideosPage />} />
               <Route path="/article/:slug" element={<ArticlePage />} />
               <Route path="/category/:slug" element={<CategoryPage />} />
               <Route path="/search" element={<SearchPage />} />

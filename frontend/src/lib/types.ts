@@ -80,6 +80,7 @@ export interface NormalizedGame {
   rating?: number;
   aggregatedRating?: number;
   coverImageUrl?: string;
+  backdropImageUrl?: string;
   screenshotImageUrls?: string[];
   genres?: string[];
   platforms?: string[];

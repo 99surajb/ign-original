@@ -1834,6 +1834,8 @@ app.get('/api/v1/games/:slug', async (req, res) => {
       const results = await igdbQuery(`fields name,slug,summary,storyline,first_release_date,total_rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name,videos.video_id; where slug = "${escapedSlug}"; limit 1;`);
       if (results && results.length > 0) {
         const g = results[0];
+        const coverUrl = g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined;
+        const backdropUrl = g.screenshots?.[0]?.image_id ? `https://images.igdb.com/igdb/image/upload/t_screenshot_big/${g.screenshots[0].image_id}.jpg` : coverUrl;
         return res.json({
           data: {
             id: `igdb-${g.id}`,
@@ -1841,14 +1843,15 @@ app.get('/api/v1/games/:slug', async (req, res) => {
             slug: g.slug,
             excerpt: g.summary ? g.summary.slice(0, 150) : '',
             body: g.storyline || g.summary || '',
-            imageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+            imageUrl: coverUrl ? proxyImageUrl(coverUrl, g.name, 'cover') : undefined,
+            backdropImageUrl: backdropUrl ? proxyImageUrl(backdropUrl, g.name, 'wide') : undefined,
             publishedAt: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
             author: 'IGN India Staff',
             category: 'Gaming',
             sourceName: 'IGN India',
             sourceUrl: null,
             score: g.aggregated_rating ?? g.total_rating ?? undefined,
-            coverImageUrl: g.cover?.image_id ? proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg`, g.name, 'cover') : undefined,
+            coverImageUrl: coverUrl ? proxyImageUrl(coverUrl, g.name, 'cover') : undefined,
             screenshotImageUrls: g.screenshots?.map((s: any) => proxyImageUrl(`https://images.igdb.com/igdb/image/upload/t_screenshot_big/${s.image_id}.jpg`, g.name, 'wide')) || [],
             releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
             rating: g.total_rating ?? undefined,
@@ -1881,6 +1884,7 @@ app.get('/api/v1/games/:slug', async (req, res) => {
           excerpt: scraped.excerpt || '',
           body: scraped.body || scraped.excerpt || '',
           imageUrl: scraped.imageUrl || scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
+          backdropImageUrl: scraped.backdropImageUrl || scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
           publishedAt: scraped.publishedAt || null,
           author: 'IGN India Staff',
           category: scraped.category || 'Gaming',
@@ -1923,6 +1927,7 @@ app.get('/api/v1/games/:slug', async (req, res) => {
         excerpt: item.excerpt,
         body: item.body,
         imageUrl: item.imageUrl || ensureImageUrl(item),
+        backdropImageUrl: item.imageUrl || ensureImageUrl(item),
         publishedAt: item.publishedAt,
         author: 'TORN RING Staff',
         category: 'Gaming',
