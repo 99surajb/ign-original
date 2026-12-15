@@ -42,6 +42,20 @@ function slugify(text: string): string {
     .slice(0, 120);
 }
 
+function stripHtml(html?: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function deterministicIgnImage(slug: string): string {
   let hash = 0;
   for (let k = 0; k < slug.length; k++) {
@@ -255,11 +269,6 @@ async function getUnseenRSSItems(maxCount: number): Promise<Array<{
   imageUrl: string | undefined;
   publishedAt: string;
 }>> {
-  const existing = await sqliteDb.select().from(articles);
-  const existingSlugs = new Set(existing.map((a: any) => a.slug));
-  const existingUrls = new Set(existing.map((a: any) => a.originalUrl));
-
-  const { fetchFeed } = await import('./rss');
   const RSS_FEEDS = [
     { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
     { name: 'IGN All', url: 'https://feeds.feedburner.com/ign/all', category: 'gaming' },
@@ -267,7 +276,7 @@ async function getUnseenRSSItems(maxCount: number): Promise<Array<{
     { name: 'Anime News Network', url: 'https://www.animenewsnetwork.com/all/rss.xml', category: 'anime' },
   ];
 
-  const unseenItems: Array<{
+  const allItems: Array<{
     title: string;
     slug: string;
     originalUrl: string;
@@ -281,32 +290,77 @@ async function getUnseenRSSItems(maxCount: number): Promise<Array<{
 
   for (const source of RSS_FEEDS) {
     try {
-      const items = await fetchFeed(source);
-      for (const item of items) {
-        if (unseenItems.length >= maxCount) break;
-        const slug = item.link
-          ? item.link.split('/').filter(Boolean).pop() || `rss-${Date.now()}`
-          : `rss-${Date.now()}`;
-        if (existingSlugs.has(slug) || existingUrls.has(item.link)) continue;
-
-        unseenItems.push({
-          title: item.title,
-          slug,
-          originalUrl: item.link,
-          source: source.name,
-          category: item.category || 'Gaming',
-          excerpt: item.description || '',
-          body: item.description || `Read more: ${item.link}`,
-          imageUrl: item.imageUrl,
-          publishedAt: item.pubDate || new Date().toISOString(),
-        });
+      const res = await fetch(source.url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
+          Accept: 'application/rss+xml, application/xml, text/xml',
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) {
+        console.warn(`Editorial worker: RSS ${source.name}: HTTP ${res.status}`);
+        continue;
       }
+      const xml = await res.text();
+      const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+      let match: RegExpExecArray | null;
+      let feedCount = 0;
+      while ((match = itemRegex.exec(xml)) !== null && feedCount < maxCount * 2) {
+        const itemXml = match[1];
+        const titleMatch = itemXml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+        const linkMatch = itemXml.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i);
+        const descMatch = itemXml.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i);
+        const pubDateMatch = itemXml.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i);
+
+        const title = titleMatch ? stripHtml(titleMatch[1]) : '';
+        const link = linkMatch ? stripHtml(linkMatch[1]) : '';
+        const description = descMatch ? stripHtml(descMatch[1]) : '';
+        const pubDate = pubDateMatch ? pubDateMatch[1] : new Date().toISOString();
+
+        if (!title || !link) continue;
+
+        const slug = link.split('/').filter(Boolean).pop() || `rss-${Date.now()}`;
+        allItems.push({
+          title,
+          slug,
+          originalUrl: link,
+          source: source.name,
+          category: source.category,
+          excerpt: description || '',
+          body: description || `Read more: ${link}`,
+          imageUrl: undefined,
+          publishedAt: pubDate,
+        });
+        feedCount++;
+      }
+      console.error(`Editorial worker: ${source.name} parsed ${feedCount} items from RSS`);
     } catch (err: any) {
       console.warn(`Editorial worker: RSS fetch failed for ${source.name}: ${err.message}`);
     }
-    if (unseenItems.length >= maxCount) break;
   }
 
+  // Return up to maxCount items (dedupe by originalUrl within this batch)
+  const seenUrls = new Set<string>();
+  const unseenItems: Array<{
+    title: string;
+    slug: string;
+    originalUrl: string;
+    source: string;
+    category: string;
+    excerpt: string;
+    body: string;
+    imageUrl: string | undefined;
+    publishedAt: string;
+  }> = [];
+
+  for (const item of allItems) {
+    if (unseenItems.length >= maxCount) break;
+    if (seenUrls.has(item.originalUrl)) continue;
+    seenUrls.add(item.originalUrl);
+    unseenItems.push(item);
+  }
+
+  console.error(`Editorial worker: getUnseenRSSItems found ${unseenItems.length} items from ${allItems.length} total`);
   return unseenItems;
 }
 
@@ -340,15 +394,16 @@ export async function runEditorialCycle(): Promise<PipelineStatus> {
           finalImageUrl = `/api/v1/image-proxy?url=${encodeURIComponent(finalImageUrl)}`;
         }
 
+        const aiSlug = `ai-rewrite-${slugify(item.slug)}-${Date.now()}`;
         await sqliteDb.insert(articles).values({
-          slug: item.slug,
+          slug: aiSlug,
           title: rewrite.title,
           originalUrl: item.originalUrl,
           source: item.source,
           category: rewrite.category,
           excerpt: rewrite.excerpt,
           body: rewrite.body,
-          imageUrl: finalImageUrl || deterministicIgnImage(item.slug),
+          imageUrl: finalImageUrl || deterministicIgnImage(aiSlug),
           score: null,
           tags: JSON.stringify(rewrite.tags),
           aiGenerated: rewrite.provider !== 'rss-fallback' ? 1 : 0,

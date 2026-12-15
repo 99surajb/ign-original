@@ -13,6 +13,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:3000',
+      '/igdb-images': 'http://localhost:3000',
+      '/scraped-images': 'http://localhost:3000',
     },
   },
   build: {

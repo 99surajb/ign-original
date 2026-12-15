@@ -1684,11 +1684,11 @@ app.get('/api/v1/videos', async (_req, res) => {
         coverImageUrl: v.posterImageUrl,
       })),
       ...ytList.map((v: any) => ({
-        id: `yt-\${v.videoId}`,
+        id: `yt-${v.videoId}`,
         videoId: v.videoId,
         title: v.title,
         description: v.description,
-        posterImageUrl: v.posterImageUrl || `https://i.ytimg.com/vi/\${v.videoId}/hqdefault.jpg`,
+        posterImageUrl: v.posterImageUrl || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
         publishedAt: v.published,
       })),
       ...igdbList,

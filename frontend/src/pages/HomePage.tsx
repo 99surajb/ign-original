@@ -10,6 +10,7 @@ function slugify(text: string): string {
 }
 
 import { AppShell } from '@/components/layout/AppShell';
+import { TopTrendingBar } from '@/components/layout/TopTrendingBar';
 import { api } from '@/lib/api';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 import { VideoModal } from '@/components/home/VideoModal';
@@ -250,6 +251,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   return (
     <AppShell sidebarOpen={sidebarOpen ?? true} onToggle={onToggle}>
       <main className="tr-main">
+        <TopTrendingBar />
         {/* 1. Featured Video / Podcast Theater (.tr-theater) */}
         <section className="tr-theater" style={{ marginBottom: 'var(--space-8)' }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-4)' }}>
