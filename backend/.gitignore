@@ -18,3 +18,5 @@ uploads/
 *.sqlite3
 *.sqlite-shm
 *.sqlite-wal
+*.zip
+frontend/docs/qa-screenshots/

@@ -1216,6 +1216,40 @@ app.get('/api/v1/categories', async (_req, res) => {
     const all = await db.select().from(categories).orderBy(categories.sortOrder);
     res.json({ data: all, meta: { page: 1, limit: 50, total: all.length, totalPages: 1 } });
   } catch (err: any) {
+    // PostgreSQL unavailable — fall back to hardcoded category list
+    const fallbackCategories = [
+      { id: '1', slug: 'gaming', name: 'Gaming', description: 'Gaming news, reviews, and previews', color: '#ef4444', sortOrder: 1 },
+      { id: '2', slug: 'anime', name: 'Anime', description: 'Anime news and reviews', color: '#8b5cf6', sortOrder: 2 },
+      { id: '3', slug: 'esports', name: 'Esports', description: 'Competitive gaming and esports coverage', color: '#f59e0b', sortOrder: 3 },
+      { id: '4', slug: 'tech', name: 'Tech', description: 'Technology news and reviews', color: '#10b981', sortOrder: 4 },
+      { id: '5', slug: 'reviews', name: 'Reviews', description: 'Game, movie, and TV reviews', color: '#3b82f6', sortOrder: 5 },
+      { id: '6', slug: 'movies', name: 'Movies', description: 'Movie news and reviews', color: '#ec4899', sortOrder: 6 },
+      { id: '7', slug: 'tv', name: 'TV', description: 'TV show news and reviews', color: '#14b8a6', sortOrder: 7 },
+      { id: '8', slug: 'comics', name: 'Comics', description: 'Comic book news and reviews', color: '#f43f5e', sortOrder: 8 },
+      { id: '9', slug: 'guides', name: 'Guides', description: 'Game guides and walkthroughs', color: '#6366f1', sortOrder: 9 },
+    ];
+    res.json({ data: fallbackCategories, meta: { page: 1, limit: 50, total: fallbackCategories.length, totalPages: 1 } });
+  }
+});
+
+app.get('/api/v1/categories/:slug', async (_req, res) => {
+  try {
+    const { slug } = _req.params;
+    const fallbackCategories: any[] = [
+      { id: '1', slug: 'gaming', name: 'Gaming', description: 'Gaming news, reviews, and previews', color: '#ef4444', sortOrder: 1 },
+      { id: '2', slug: 'anime', name: 'Anime', description: 'Anime news and reviews', color: '#8b5cf6', sortOrder: 2 },
+      { id: '3', slug: 'esports', name: 'Esports', description: 'Competitive gaming and esports coverage', color: '#f59e0b', sortOrder: 3 },
+      { id: '4', slug: 'tech', name: 'Tech', description: 'Technology news and reviews', color: '#10b981', sortOrder: 4 },
+      { id: '5', slug: 'reviews', name: 'Reviews', description: 'Game, movie, and TV reviews', color: '#3b82f6', sortOrder: 5 },
+      { id: '6', slug: 'movies', name: 'Movies', description: 'Movie news and reviews', color: '#ec4899', sortOrder: 6 },
+      { id: '7', slug: 'tv', name: 'TV', description: 'TV show news and reviews', color: '#14b8a6', sortOrder: 7 },
+      { id: '8', slug: 'comics', name: 'Comics', description: 'Comic book news and reviews', color: '#f43f5e', sortOrder: 8 },
+      { id: '9', slug: 'guides', name: 'Guides', description: 'Game guides and walkthroughs', color: '#6366f1', sortOrder: 9 },
+    ];
+    const cat = fallbackCategories.find((c) => c.slug === slug);
+    if (cat) return res.json({ data: cat });
+    res.status(404).json({ error: 'not_found', message: 'Category not found', code: 404 });
+  } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
 });
@@ -1244,47 +1278,69 @@ app.get('/api/v1/content', async (req, res) => {
     const limitNum = parseInt(limit as string, 10) || 20;
     const offset = (pageNum - 1) * limitNum;
 
-    const conditions = [eq(contentItems.status, 'published')];
-    if (category) {
-      const [cat] = await db.select()
-        .from(categories)
-        .where(eq(categories.slug, category as string))
-        .limit(1);
-      if (cat) {
-        conditions.push(eq(contentItems.categoryId, cat.id));
-      }
+    // Build article list from SQLite + in-memory store (never depends on PostgreSQL)
+    let allArticles: any[] = [];
+
+    // Try SQLite first
+    try {
+      const sqliteItems = await sqliteDb.select().from(sqliteArticles);
+      allArticles = sqliteItems.map((a: any) => ({
+        id: a.id,
+        slug: a.slug,
+        title: a.title,
+        excerpt: a.excerpt,
+        body: a.body,
+        category: a.category,
+        imageUrl: a.imageUrl,
+        publishedAt: a.publishedAt,
+        author: 'TORN RING Staff',
+        sourceName: a.source,
+        sourceUrl: a.originalUrl,
+        type: 'article',
+        score: a.score,
+      }));
+    } catch (sqliteErr) {
+      console.warn('SQLite content query failed:', sqliteErr.message);
     }
 
-    const [items, totalResult] = await Promise.all([
-      db.select()
-        .from(contentItems)
-        .where(and(...conditions))
-        .orderBy(desc(contentItems.publishedAt))
-        .limit(limitNum)
-        .offset(offset),
-      db.select({ count: sql`count(*)` }).from(contentItems).where(and(...conditions)),
-    ]);
+    // Merge with in-memory scraped articles (dedupe by slug)
+    const sqliteSlugs = new Set(allArticles.map((a) => a.slug));
+    const storeItems = Array.from(articleStore.values()).filter((a: any) => !sqliteSlugs.has(a.slug));
+    allArticles = [...allArticles, ...storeItems.map((a: any) => ({
+      id: a.id,
+      slug: a.slug,
+      title: a.title,
+      excerpt: a.excerpt,
+      body: a.body,
+      category: a.category,
+      imageUrl: a.imageUrl,
+      publishedAt: a.publishedAt,
+      author: a.author || 'IGN India Staff',
+      sourceName: a.sourceName || 'IGN India',
+      sourceUrl: a.sourceUrl,
+      type: a.type || 'article',
+      score: a.score,
+    }))];
 
-    const total = Number((totalResult[0] as any).count);
-
-    if (category) {
-      const storeItems = Array.from(articleStore.values()).filter((a: any) => {
-        const catMatch = typeof a.category === 'string' ? a.category.toLowerCase().includes(String(category).toLowerCase()) : false;
-        const titleMatch = typeof a.title === 'string' ? a.title.toLowerCase().includes(String(category).toLowerCase()) : false;
-        const slugMatch = typeof a.slug === 'string' ? a.slug.toLowerCase().includes(String(category).toLowerCase()) : false;
-        return catMatch || titleMatch || slugMatch;
-      });
-      const dbSlugs = new Set(items.map((i: any) => i.slug));
-      const merged = [...items, ...storeItems.filter((a: any) => !dbSlugs.has(a.slug))];
-      res.json({
-        data: merged.slice(offset, offset + limitNum),
-        meta: { page: pageNum, limit: limitNum, total: merged.length, totalPages: Math.ceil(merged.length / limitNum) },
-      });
-      return;
+    // Filter by category if specified
+    if (category && typeof category === 'string') {
+      allArticles = allArticles.filter((a) =>
+        typeof a.category === 'string' && a.category.toLowerCase().includes(String(category).toLowerCase())
+      );
     }
+
+    // Sort by publishedAt desc
+    allArticles.sort((a, b) => {
+      const da = new Date(a.publishedAt || 0).getTime();
+      const db = new Date(b.publishedAt || 0).getTime();
+      return db - da;
+    });
+
+    const total = allArticles.length;
+    const paginated = allArticles.slice(offset, offset + limitNum);
 
     res.json({
-      data: items,
+      data: paginated,
       meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) },
     });
   } catch (err: any) {
@@ -1299,14 +1355,21 @@ app.get('/api/v1/content/:slug', async (req, res) => {
 
 async function handleContentDetail(req: express.Request, res: express.Response) {
   try {
-    const [item] = await db.select()
-      .from(contentItems)
-      .leftJoin(categories, eq(contentItems.categoryId, categories.id))
-      .leftJoin(users, eq(contentItems.authorId, users.id))
-      .where(and(eq(contentItems.slug, req.params.slug), eq(contentItems.status, 'published')))
-      .limit(1);
-    if (item) {
-      const { content_items: content, categories: cat, users: usr } = item;
+    // Try PostgreSQL first, but never let it crash the endpoint
+    let pgItem: any = null;
+    try {
+      const [item] = await db.select()
+        .from(contentItems)
+        .leftJoin(categories, eq(contentItems.categoryId, categories.id))
+        .leftJoin(users, eq(contentItems.authorId, users.id))
+        .where(and(eq(contentItems.slug, req.params.slug), eq(contentItems.status, 'published')))
+        .limit(1);
+      pgItem = item;
+    } catch (pgErr) {
+      console.warn('PostgreSQL content detail failed:', pgErr.message);
+    }
+    if (pgItem) {
+      const { content_items: content, categories: cat, users: usr } = pgItem;
       return res.json({
         data: {
           title: content.title,
@@ -1487,27 +1550,28 @@ app.get('/api/v1/games', async (req, res) => {
         meta: { page: pageNum, limit: limitNum, total: igdbGames.length, totalPages: 1 },
       });
     } catch (err: any) {
-      // Fallback to local database if IGDB is unavailable
-      const conditions: SQL<unknown>[] = [eq(contentItems.type, 'article')];
+      // Fallback to scraped games if IGDB is unavailable (never depends on PostgreSQL)
+      let gamesList = scrapedGames;
       if (search && typeof search === 'string') {
-        conditions.push(or(ilike(contentItems.title, `%${search}%`), ilike(contentItems.excerpt, `%${search}%`)) as SQL<unknown>);
+        const s = search.toLowerCase();
+        gamesList = scrapedGames.filter((g: any) =>
+          (g.title && g.title.toLowerCase().includes(s)) ||
+          (g.slug && g.slug.toLowerCase().includes(s))
+        );
       }
-      const items = await db.select()
-        .from(contentItems)
-        .where(and(...conditions))
-        .orderBy(desc(contentItems.publishedAt))
-        .limit(limitNum)
-        .offset(offset);
+      const total = gamesList.length;
+      const paginated = gamesList.slice(offset, offset + limitNum);
       res.json({
-        data: items.map((item: any) => ({
-          title: item.title,
-          slug: item.slug,
-          excerpt: item.excerpt,
-          coverImageUrl: item.coverImageUrl,
-          releaseDate: item.publishedAt,
-          rating: item.readingTimeMin ? Math.min(item.readingTimeMin * 10, 100) : undefined,
+        data: paginated.map((g: any) => ({
+          id: g.id || g.slug || slugify(g.title || ''),
+          slug: g.slug || slugify(g.title || ''),
+          title: g.title || 'Untitled Game',
+          excerpt: g.excerpt || g.summary || '',
+          coverImageUrl: g.coverImageUrl || g.imageUrl || deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES),
+          releaseDate: g.publishedAt || g.first_release_date || null,
+          rating: g.rating ?? g.total_rating ?? g.aggregated_rating ?? undefined,
         })),
-        meta: { page: pageNum, limit: limitNum, total: items.length, totalPages: 1 },
+        meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) },
       });
     }
   } catch (err: any) {
