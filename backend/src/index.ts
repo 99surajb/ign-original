@@ -29,6 +29,22 @@ import {
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
 import { fetchAndStoreYouTubeTrailers } from './lib/youtube-rss';
+import {
+  fetchIGDBGames,
+  fetchRAWGGames,
+  fetchGiantBombGames,
+  fetchOpenCriticScores,
+  fetchCheapSharkDeals,
+  fetchTMMoviesTrending,
+  fetchTMMoviesDiscover,
+  fetchTMTVTrending,
+  fetchTVMazeSchedule,
+  fetchOMDbDetails,
+  fetchAniListAnime,
+  fetchJikanTopAnime,
+  fetchMangaDexManga,
+  fetchPandaScoreMatches,
+} from './lib/providers';
 import { sqliteDb } from './lib/sqlite';
 import { articles as sqliteArticles } from './db/sqlite-schema';
 import {
@@ -1774,6 +1790,195 @@ app.get('/api/v1/games/:slug', async (req, res) => {
 
 
 // ============================================================
+
+// ============================================================================
+// UNIFIED PROVIDER ENDPOINTS (IGDB + RAWG + Giant Bomb + OpenCritic + CheapShark + TMDB + TVmaze + OMDb + AniList + Jikan-Edge + MangaDex + PandaScore)
+// ============================================================================
+
+app.get('/api/v1/movies', async (req, res) => {
+  try {
+    const { search, page = '1', limit = '20', with_original_language } = req.query;
+    const pageNum = parseInt(page as string, 10) || 1;
+    const limitNum = parseInt(limit as string, 10) || 20;
+
+    const [trending, discover] = await Promise.allSettled([
+      fetchTMMoviesTrending(),
+      fetchTMMoviesDiscover({
+        ...(with_original_language ? { with_original_language: with_original_language as string } : {}),
+        page: String(pageNum),
+      }),
+    ]);
+
+    const movies: any[] = [];
+    if (trending.status === 'fulfilled') movies.push(...trending.value);
+    if (discover.status === 'fulfilled') movies.push(...discover.value);
+
+    const seen = new Set<string>();
+    const unique = movies.filter((m) => {
+      if (seen.has(m.externalId)) return false;
+      seen.add(m.externalId);
+      return true;
+    });
+
+    const offset = (pageNum - 1) * limitNum;
+    const paginated = unique.slice(offset, offset + limitNum);
+
+    res.json({
+      data: paginated,
+      meta: { page: pageNum, limit: limitNum, total: unique.length, totalPages: Math.ceil(unique.length / limitNum) },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/tv', async (_req, res) => {
+  try {
+    const [tmdb, tvmaze] = await Promise.allSettled([
+      fetchTMTVTrending(),
+      fetchTVMazeSchedule(),
+    ]);
+
+    const shows: any[] = [];
+    if (tmdb.status === 'fulfilled') shows.push(...tmdb.value);
+    if (tvmaze.status === 'fulfilled') shows.push(...tvmaze.value);
+
+    const seen = new Set<string>();
+    const unique = shows.filter((s) => {
+      if (seen.has(s.externalId)) return false;
+      seen.add(s.externalId);
+      return true;
+    });
+
+    res.json({
+      data: unique,
+      meta: { page: 1, limit: 20, total: unique.length, totalPages: 1 },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/anime', async (req, res) => {
+  try {
+    const { search, page = '1', limit = '20' } = req.query;
+    const pageNum = parseInt(page as string, 10) || 1;
+    const limitNum = parseInt(limit as string, 10) || 20;
+
+    const [anilist, jikan] = await Promise.allSettled([
+      fetchAniListAnime({ search: search as string, perPage: limitNum, page: pageNum }),
+      fetchJikanTopAnime({ limit: limitNum, page: pageNum }),
+    ]);
+
+    const anime: any[] = [];
+    if (anilist.status === 'fulfilled') anime.push(...anilist.value);
+    if (jikan.status === 'fulfilled') anime.push(...jikan.value);
+
+    const seen = new Set<string>();
+    const unique = anime.filter((a) => {
+      if (seen.has(a.externalId)) return false;
+      seen.add(a.externalId);
+      return true;
+    });
+
+    res.json({
+      data: unique,
+      meta: { page: pageNum, limit: limitNum, total: unique.length, totalPages: Math.ceil(unique.length / limitNum) },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/manga', async (req, res) => {
+  try {
+    const { page = '1', limit = '20' } = req.query;
+    const pageNum = parseInt(page as string, 10) || 1;
+    const limitNum = parseInt(limit as string, 10) || 20;
+
+    const manga = await fetchMangaDexManga({ limit: limitNum, offset: (pageNum - 1) * limitNum });
+
+    res.json({
+      data: manga,
+      meta: { page: pageNum, limit: limitNum, total: manga.length, totalPages: Math.ceil(manga.length / limitNum) },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/esports', async (_req, res) => {
+  try {
+    const [running, upcoming] = await Promise.allSettled([
+      fetchPandaScoreMatches({ type: 'running' }),
+      fetchPandaScoreMatches({ type: 'upcoming' }),
+    ]);
+
+    const matches: any[] = [];
+    if (running.status === 'fulfilled') matches.push(...running.value);
+    if (upcoming.status === 'fulfilled') matches.push(...upcoming.value);
+
+    res.json({
+      data: matches,
+      meta: { page: 1, limit: 20, total: matches.length, totalPages: 1 },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/deals', async (req, res) => {
+  try {
+    const { search, page = '0', pageSize = '20' } = req.query;
+    const deals = await fetchCheapSharkDeals({
+      search: search as string,
+      pageSize: parseInt(pageSize as string, 10) || 20,
+      pageNumber: parseInt(page as string, 10) || 0,
+    });
+
+    res.json({
+      data: deals,
+      meta: { page: parseInt(page as string, 10) || 0, limit: parseInt(pageSize as string, 10) || 20, total: deals.length, totalPages: 1 },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/trending-ticker', async (_req, res) => {
+  try {
+    const [esports, deals] = await Promise.allSettled([
+      fetchPandaScoreMatches({ type: 'running' }),
+      fetchCheapSharkDeals({ pageSize: 10, pageNumber: 0 }),
+    ]);
+
+    const ticker: any[] = [];
+    if (esports.status === 'fulfilled') {
+      ticker.push(...esports.value.slice(0, 5).map((m: any) => ({
+        type: 'esports',
+        text: `${m.team1} vs ${m.team2} — ${m.league} — ${m.status}`,
+        data: m,
+      })));
+    }
+    if (deals.status === 'fulfilled') {
+      ticker.push(...deals.value.slice(0, 5).map((d: any) => ({
+        type: 'deal',
+        text: `${d.title} — ${d.discount}% off at ${d.store}`,
+        data: d,
+      })));
+    }
+
+    res.json({
+      data: ticker,
+      meta: { page: 1, limit: ticker.length, total: ticker.length, totalPages: 1 },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+// ============================================================================
+// HOMEPAGE AGGREGATION
 // HOMEPAGE AGGREGATION
 // ============================================================
 app.get('/api/v1/homepage', async (req, res) => {
