@@ -1,9 +1,3 @@
-/**
- * Zero-cost RSS feed fetcher for gaming news.
- * Uses native fetch + regex-based XML parsing (no external dependencies).
- * Fetches from IGN India / IGN feeds and deduplicates into content_items.
- */
-
 import { db, pool } from './db';
 import { contentItems, categories } from '../db/schema';
 import { eq, and } from 'drizzle-orm';
@@ -23,6 +17,7 @@ export interface RSSFeedItem {
   imageUrl?: string;
   coverImageUrl?: string;
   thumbnail?: string;
+  category?: string;
 }
 
 export interface RSSFeedSource {
@@ -31,9 +26,6 @@ export interface RSSFeedSource {
   category: string;
 }
 
-/**
- * Public gaming RSS feeds — IGN India / IGN first, then fallbacks.
- */
 export const RSS_FEEDS: RSSFeedSource[] = [
   { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
   { name: 'IGN', url: 'https://feeds.feedburner.com/ign/all', category: 'gaming' },
@@ -41,13 +33,9 @@ export const RSS_FEEDS: RSSFeedSource[] = [
   { name: 'IGN Reviews', url: 'https://feeds.feedburner.com/ign/reviews', category: 'gaming' },
 ];
 
-/**
- * Decode all common HTML entities: named, decimal, and hex numeric.
- */
 function decodeHTMLEntities(text: string): string {
   if (!text) return '';
   return text
-    // Named entities
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -64,19 +52,14 @@ function decodeHTMLEntities(text: string): string {
     .replace(/&lsquo;/g, "'")
     .replace(/&rdquo;/g, '"')
     .replace(/&ldquo;/g, '"')
-    // Hex numeric entities: &#xHH;
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) =>
       String.fromCodePoint(parseInt(hex, 16))
     )
-    // Decimal numeric entities: &#NNN;
     .replace(/&#(\d+);/g, (_m, dec) =>
       String.fromCodePoint(parseInt(dec, 10))
     );
 }
 
-/**
- * Strip HTML tags and CDATA from a string, then decode entities.
- */
 function stripHtml(html?: string): string {
   if (!html) return '';
   return decodeHTMLEntities(html)
@@ -85,9 +68,6 @@ function stripHtml(html?: string): string {
     .trim();
 }
 
-/**
- * Extract all <item> blocks from RSS 2.0 XML.
- */
 function extractItems(xml: string): string[] {
   const items: string[] = [];
   const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
@@ -98,65 +78,47 @@ function extractItems(xml: string): string[] {
   return items;
 }
 
-/**
- * Extract a single tag's content from an item block.
- */
 function extractTag(item: string, tag: string): string | undefined {
-  const regex = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const regex = new RegExp(`<${tag}\\b[^>]*>([\s\S]*?)<\/${tag}>`, 'i');
   const match = regex.exec(item);
   if (!match) return undefined;
   return stripHtml(match[1]);
 }
 
-/**
- * Extract raw inner content of a tag (preserving markup for image parsing).
- */
 function extractRawTag(item: string, tag: string): string | undefined {
-  const regex = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const regex = new RegExp(`<${tag}\\b[^>]*>([\s\S]*?)<\/${tag}>`, 'i');
   const match = regex.exec(item);
   if (!match) return undefined;
   return match[1];
 }
 
-/**
- * Extract attribute value from a tag (e.g. url from media:content).
- */
 function extractAttr(item: string, tag: string, attr: string): string | undefined {
   const regex = new RegExp(`<${tag}\\b[^>]*\\s${attr}=[\"']([^\"']*)[\"']`, 'i');
   const match = regex.exec(item);
   return match ? match[1] : undefined;
 }
 
-/**
- * Extract the best image URL from an RSS item block.
- * Tries media:content, enclosure, content:encoded  tags, then og:image fetch.
- */
 async function extractImageUrl(
   item: string,
   itemLink: string,
 ): Promise<string | undefined> {
-  // 1. media:content url attribute
   let img = extractAttr(item, 'media:content', 'url');
   if (img && img.startsWith('http')) return img;
 
-  // 2. enclosure url attribute
   img = extractAttr(item, 'enclosure', 'url');
   if (img && img.startsWith('http') && /\.(jpg|jpeg|png|webp)(\?|$)/i.test(img))
     return img;
 
-  // 3. content:encoded  src
   const encoded = extractRawTag(item, 'content:encoded');
   if (encoded) {
     const imgMatch = /<img[^>]+src=[\"']([^\"']+)[\"']/i.exec(encoded);
     if (imgMatch && imgMatch[1].startsWith('http')) return imgMatch[1];
   }
 
-  // 4. description  src
   const descImgMatch = /<img[^>]+src=[\"']([^\"']+)[\"']/i.exec(item);
   if (descImgMatch && descImgMatch[1].startsWith('http'))
     return descImgMatch[1];
 
-  // 5. Fetch og:image from the article URL
   try {
     const res = await fetch(itemLink, {
       headers: {
@@ -177,9 +139,6 @@ async function extractImageUrl(
   return undefined;
 }
 
-/**
- * Generate a URL-safe slug from a title.
- */
 function slugify(title: string): string {
   return title
     .toLowerCase()
@@ -189,11 +148,6 @@ function slugify(title: string): string {
     .slice(0, 120);
 }
 
-/**
- * Deterministically map an article slug to one of the 50 cataloged IGN scraped
- * images (/scraped-images/img_01.jpg .. img_50.jpg) so RSS items without a
- * feed image always get a real photo thumbnail instead of a dark SVG box.
- */
 function deterministicIgnImage(slug: string): string {
   let hash = 0;
   for (let i = 0; i < slug.length; i++) {
@@ -203,19 +157,12 @@ function deterministicIgnImage(slug: string): string {
   return `/scraped-images/img_${String(idx).padStart(2, '0')}.jpg`;
 }
 
-/**
- * Parse a pubDate string into a Date. Falls back to now if unparseable.
- */
 function parseDate(dateStr?: string): Date {
   if (!dateStr) return new Date();
   const d = new Date(dateStr);
   return isNaN(d.getTime()) ? new Date() : d;
 }
 
-/**
- * Ensure the new content_items columns exist (image_url, source_name, source_url).
- * Runs ALTER TABLE IF NOT EXISTS via raw SQL so existing DBs are updated safely.
- */
 async function ensureColumns(): Promise<void> {
   await pool.query(`
     ALTER TABLE content_items
@@ -225,10 +172,6 @@ async function ensureColumns(): Promise<void> {
   `);
 }
 
-/**
- * Get a live IGDB cover URL to use as fallback for articles without images.
- * Searches IGDB for a popular game with cover art.
- */
 async function getIGDBCoverFallback(): Promise<string | null> {
   try {
     const results = await fetchGamesFiltered(
@@ -245,18 +188,10 @@ async function getIGDBCoverFallback(): Promise<string | null> {
   return null;
 }
 
-/**
- * Fetch and parse a single RSS feed, returning normalized items.
- */
-/**
- * Infer category from RSS item link URL path and title keywords.
- * Checks link path segments first, then title keywords, falling back to 'gaming'.
- */
 function inferCategory(link: string, title: string): string {
   const linkLower = link.toLowerCase();
   const titleLower = title.toLowerCase();
 
-  // Check link URL path segments
   if (linkLower.includes('/movies/')) return 'movies';
   if (linkLower.includes('/tv/')) return 'tv';
   if (linkLower.includes('/anime/')) return 'anime';
@@ -265,7 +200,6 @@ function inferCategory(link: string, title: string): string {
   if (linkLower.includes('/reviews/')) return 'reviews';
   if (linkLower.includes('/gaming/')) return 'gaming';
 
-  // Check title keywords
   const movieKeywords = ['avengers', 'hunger games', 'movie', 'trailer', 'netflix', 'film', 'cinema', 'premiere', 'box office'];
   const animeKeywords = ['anime', 'manga', 'one piece', 'naruto', 'dragon ball', 'attack on titan', 'jojo', 'demon slayer'];
   const tvKeywords = ['series', 'episode', 'season', 'show', 'hbo', 'showtime', 'amazon prime', 'disney+'];
@@ -281,7 +215,7 @@ function inferCategory(link: string, title: string): string {
   return 'gaming';
 }
 
-async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
+export async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
   try {
     const res = await fetch(source.url, {
       headers: {
@@ -298,7 +232,6 @@ async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
     const items = extractItems(xml);
     const results: RSSFeedItem[] = [];
 
-    // Pre-fetch one IGDB cover for fallback use across this feed
     const igdbFallback = await getIGDBCoverFallback();
 
     for (const item of items) {
@@ -312,15 +245,12 @@ async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
 
       if (!title || !link) continue;
 
-      // Extract image URL from the item
       let imageUrl = await extractImageUrl(item, link);
 
-      // Route real RSS images through /api/v1/image-proxy (hotlink-safe)
       if (imageUrl && imageUrl.startsWith('http')) {
         imageUrl = `/api/v1/image-proxy?url=${encodeURIComponent(imageUrl)}`;
       }
 
-      // If no image in feed XML, use deterministic IGN scraped image (real photo, not SVG)
       if (!imageUrl || !imageUrl.startsWith('/api/v1/image-proxy')) {
         imageUrl = deterministicIgnImage(slugify(title));
       }
@@ -348,17 +278,12 @@ async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
   }
 }
 
-/**
- * Fetch all configured RSS feeds, deduplicate by canonical URL,
- * and insert new articles into content_items.
- */
 export async function fetchAndStoreRSSArticles(): Promise<{
   fetched: number;
   inserted: number;
   skipped: number;
   errors: string[];
 }> {
-  // Ensure new columns exist before inserting
   await ensureColumns();
 
   let fetched = 0;
@@ -366,7 +291,6 @@ export async function fetchAndStoreRSSArticles(): Promise<{
   let skipped = 0;
   const errors: string[] = [];
 
-  // Ensure the gaming category exists
   let [category] = await db
     .select()
     .from(categories)
@@ -387,7 +311,6 @@ export async function fetchAndStoreRSSArticles(): Promise<{
     fetched += items.length;
 
     for (const item of items) {
-      // Deduplicate: check if canonicalUrl already exists
       const existing = await db
         .select()
         .from(contentItems)

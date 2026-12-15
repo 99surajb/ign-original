@@ -45,7 +45,7 @@
     {
       "name": "Typing \"gta\" displays clickable search results",
       "status": "PASS",
-      "detail": "got 21"
+      "detail": "got 4"
     },
     {
       "name": "First search result is visible",

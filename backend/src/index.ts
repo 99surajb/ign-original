@@ -29,6 +29,14 @@ import {
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
 import { fetchAndStoreYouTubeTrailers } from './lib/youtube-rss';
+import { sqliteDb } from './lib/sqlite';
+import { articles as sqliteArticles } from './db/sqlite-schema';
+import {
+  startEditorialWorker,
+  getPipelineStatus,
+  runEditorialCycle,
+  seedBaselineArticles,
+} from './lib/editorial-worker';
 
 dotenv.config();
 
@@ -155,6 +163,19 @@ try {
 } catch (e) {
   console.warn('Could not load igdb-sections.json:', e.message);
 }
+
+// ============================================================
+// SQLITE + AI EDITORIAL WORKER INITIALIZATION
+// ============================================================
+(async () => {
+  try {
+    const seeded = await seedBaselineArticles();
+    console.log(`SQLite: ${seeded} baseline articles seeded`);
+    startEditorialWorker();
+  } catch (err: any) {
+    console.warn('SQLite/Editorial worker init failed:', err.message);
+  }
+})();
 
 // Build articleStore Map keyed by slug
 articleStore = new Map();
@@ -1271,9 +1292,6 @@ app.get('/api/v1/content', async (req, res) => {
   }
 });
 
-app.get('/api/v1/articles/:slug', async (req, res) => {
-  return handleContentDetail(req, res);
-});
 
 app.get('/api/v1/content/:slug', async (req, res) => {
   return handleContentDetail(req, res);
@@ -1690,74 +1708,6 @@ app.get('/api/v1/games/:slug', async (req, res) => {
   }
 });
 
-// ============================================================
-// SEARCH
-// ============================================================
-
-app.get('/api/v1/search', async (req, res) => {
-  try {
-    const { q } = req.query;
-    if (!q) {
-      return res.json({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0, query: '' } });
-    }
-    const query = String(q);
-
-    const [pgResults] = await Promise.allSettled([
-      db.select()
-        .from(contentItems)
-        .where(
-          and(
-            eq(contentItems.status, 'published'),
-            or(ilike(contentItems.title, `%${query}%`), ilike(contentItems.excerpt, `%${query}%`))
-          )
-        ),
-    ]);
-    const pgList = pgResults.status === 'fulfilled' ? pgResults.value : [];
-
-    const storeList = Array.from(articleStore.values()).filter((a: any) =>
-      a.title?.toLowerCase().includes(query.toLowerCase()) ||
-      a.excerpt?.toLowerCase().includes(query.toLowerCase()) ||
-      a.slug?.toLowerCase().includes(query.toLowerCase())
-    );
-
-    let igdbList: any[] = [];
-    try {
-      const igdbResults = await searchGamesFromIGDB(query, 8);
-      igdbList = igdbResults.map((g: any) => ({
-        id: `igdb-${g.id}`,
-        type: 'game',
-        title: g.name,
-        slug: g.slug,
-        excerpt: g.summary?.slice(0, 150) || '',
-        coverImageUrl: g.coverImageUrl,
-        releaseDate: g.releaseDate,
-        rating: g.rating,
-      }));
-    } catch (e: any) {
-      igdbList = [];
-    }
-
-    const seen = new Set<string>();
-    const combined: any[] = [];
-    const addItem = (item: any, type: string) => {
-      const key = `${type}:${item.slug || item.id}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        combined.push({ ...item, type });
-      }
-    };
-    pgList.forEach((i: any) => addItem(i, 'article'));
-    storeList.forEach((i: any) => addItem(i, 'article'));
-    igdbList.forEach((i: any) => addItem(i, 'game'));
-
-    res.json({
-      data: combined.slice(0, 20),
-      meta: { page: 1, limit: 20, total: combined.length, totalPages: 1, query },
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
-  }
-});
 
 // ============================================================
 // HOMEPAGE AGGREGATION
@@ -1958,6 +1908,34 @@ app.get('/api/v1/homepage', async (req, res) => {
       .filter((i: any) => !featuredSlugSet.has(i.slug))
       .slice(0, 5);
 
+    // Include SQLite articles (AI-authored + baseline) in homepage
+    try {
+      const sqliteArticlesList = await sqliteDb.select().from(sqliteArticles);
+      for (const sa of sqliteArticlesList) {
+        if (!allArticles.some((a: any) => a.slug === sa.slug)) {
+          allArticles.push({
+            id: `sqlite-${sa.id}`,
+            slug: sa.slug,
+            title: sa.title,
+            excerpt: sa.excerpt,
+            body: sa.body,
+            category: sa.category,
+            imageUrl: sa.imageUrl,
+            publishedAt: sa.publishedAt,
+            author: { displayName: 'TORN RING Staff' },
+            sourceName: sa.source,
+            sourceUrl: sa.originalUrl,
+            type: 'article',
+            score: sa.score,
+            aiGenerated: Boolean(sa.aiGenerated),
+            tags: sa.tags ? JSON.parse(sa.tags) : [],
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('Homepage SQLite merge failed:', e.message);
+    }
+
     res.json({
       featured,
       topStories,
@@ -1994,6 +1972,250 @@ app.post('/api/v1/ingest', async (_req, res) => {
     res.json({
       rss: rssResult.status === 'fulfilled' ? rssResult.value : { error: String(rssResult.reason) },
       youtube: ytResult.status === 'fulfilled' ? ytResult.value : { error: String(ytResult.reason) },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+// ============================================================
+// ADMIN — Editorial Pipeline Endpoints
+// ============================================================
+app.post('/api/v1/admin/ingest-now', async (_req, res) => {
+  try {
+    const status = await runEditorialCycle();
+    res.json({ status, ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: 'ingest_failed', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/admin/pipeline-status', async (_req, res) => {
+  try {
+    const status = getPipelineStatus();
+    const allArticles = await sqliteDb.select().from(sqliteArticles);
+    status.totalDbArticles = allArticles.length;
+    res.json(status);
+  } catch (err: any) {
+    res.status(500).json({ error: 'status_failed', message: err.message, code: 500 });
+  }
+});
+
+// ============================================================
+// ARTICLE DETAIL — Check SQLite first, then PostgreSQL
+// ============================================================
+app.get('/api/v1/articles/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+
+    // Try SQLite first
+    let sqliteArticle = null;
+    try {
+      const result = await sqliteDb
+        .select()
+        .from(sqliteArticles)
+        .where(eq(sqliteArticles.slug, slug))
+        .limit(1);
+      sqliteArticle = result[0] || null;
+    } catch (sqliteErr) {
+      console.warn('SQLite query failed:', sqliteErr.message);
+    }
+
+    if (sqliteArticle) {
+      return res.json({
+        data: {
+          id: sqliteArticle.id,
+          slug: sqliteArticle.slug,
+          title: sqliteArticle.title,
+          category: sqliteArticle.category,
+          author: { displayName: 'TORN RING Staff' },
+          publishedAt: sqliteArticle.publishedAt,
+          imageUrl: sqliteArticle.imageUrl,
+          excerpt: sqliteArticle.excerpt,
+          content: sqliteArticle.body,
+          score: sqliteArticle.score,
+          sourceName: sqliteArticle.source,
+          sourceUrl: sqliteArticle.originalUrl,
+          aiGenerated: Boolean(sqliteArticle.aiGenerated),
+          tags: sqliteArticle.tags ? JSON.parse(sqliteArticle.tags) : [],
+        },
+      });
+    }
+
+    // RSS fallback: fetch live RSS feed and look for matching slug
+    try {
+      const { fetchFeed } = await import('./lib/rss');
+      const rssItems = await fetchFeed({ name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' });
+      const rssItem = rssItems.find((item: any) => {
+        const itemSlug = item.link
+          ? item.link.split('/').filter(Boolean).pop()
+          : '';
+        return itemSlug === slug;
+      });
+      if (rssItem) {
+        return res.json({
+          data: {
+            id: `rss-${slug}`,
+            slug,
+            title: rssItem.title,
+            category: rssItem.category || 'Gaming',
+            author: { displayName: 'IGN India Staff' },
+            publishedAt: rssItem.pubDate || new Date().toISOString(),
+            imageUrl: rssItem.imageUrl || deterministicIgnImage(slug),
+            excerpt: rssItem.description || '',
+            content: rssItem.description || `Read more: ${rssItem.link}`,
+            score: null,
+            sourceName: 'IGN India',
+            sourceUrl: rssItem.link,
+            aiGenerated: false,
+            tags: [(rssItem.category || 'Gaming').toLowerCase()],
+          },
+        });
+      }
+    } catch (rssErr) {
+      console.warn('RSS fallback failed:', rssErr.message);
+    }
+
+    // PostgreSQL fallback
+    try {
+      const pgArticle = await db
+        .select()
+        .from(contentItems)
+        .where(eq(contentItems.slug, slug))
+        .limit(1);
+      if (pgArticle.length > 0) {
+        const a = pgArticle[0];
+        return res.json({
+          data: {
+            id: a.id,
+            slug: a.slug,
+            title: a.title,
+            category: a.category,
+            author: { displayName: a.author?.displayName || 'Staff' },
+            publishedAt: a.publishedAt,
+            imageUrl: a.imageUrl,
+            excerpt: a.excerpt,
+            content: a.body,
+            score: a.score,
+            sourceName: a.sourceName,
+            sourceUrl: a.sourceUrl,
+            aiGenerated: false,
+            tags: [],
+          },
+        });
+      }
+    } catch (pgErr) {
+      console.warn('PostgreSQL query failed:', pgErr.message);
+    }
+
+    return res.status(404).json({ error: 'not_found', message: 'Article not found', code: 404 });
+
+    const pgArticle = await db
+      .select()
+      .from(contentItems)
+      .where(eq(contentItems.slug, slug))
+      .limit(1);
+    if (pgArticle.length === 0) {
+      return res.status(404).json({ error: 'not_found', message: 'Article not found', code: 404 });
+    }
+    const a = pgArticle[0];
+    res.json({
+      data: {
+        id: a.id,
+        slug: a.slug,
+        title: a.title,
+        category: a.category,
+        author: { displayName: a.author?.displayName || 'Staff' },
+        publishedAt: a.publishedAt,
+        imageUrl: a.imageUrl,
+        excerpt: a.excerpt,
+        content: a.body,
+        score: a.score,
+        sourceName: a.sourceName,
+        sourceUrl: a.sourceUrl,
+        aiGenerated: false,
+        tags: [],
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message || String(err), code: 500 });
+  }
+});
+
+// ============================================================
+// SEARCH — Include SQLite articles
+app.get('/api/v1/search', async (req, res) => {
+  try {
+    const { q } = req.query;
+    if (!q || typeof q !== 'string') {
+      return res.status(400).json({ error: 'missing_query', message: 'Query parameter required', code: 400 });
+    }
+    const queryLower = q.toLowerCase();
+    const results: any[] = [];
+    const seen = new Set<string>();
+    try {
+      const pgResults = await db
+        .select()
+        .from(contentItems)
+        .where(
+          or(
+            ilike(contentItems.title, `%${queryLower}%`),
+            ilike(contentItems.body, `%${queryLower}%`),
+            ilike(contentItems.excerpt, `%${queryLower}%`)
+          )
+        )
+        .limit(20);
+      for (const item of pgResults) {
+        if (seen.has(item.slug)) continue;
+        seen.add(item.slug);
+        results.push({
+          id: item.id,
+          slug: item.slug,
+          title: item.title,
+          excerpt: item.excerpt,
+          category: item.category,
+          imageUrl: item.imageUrl,
+          type: item.type,
+          source: 'database',
+        });
+      }
+    } catch (e) {
+      console.warn('Search PostgreSQL failed:', e.message);
+    }
+    try {
+      const sqliteResults = await sqliteDb.select().from(sqliteArticles).limit(20);
+      for (const item of sqliteResults) {
+        const titleMatch = item.title.toLowerCase().includes(queryLower);
+        const bodyMatch = item.body?.toLowerCase().includes(queryLower);
+        const excerptMatch = item.excerpt?.toLowerCase().includes(queryLower);
+        if (!titleMatch && !bodyMatch && !excerptMatch) continue;
+        if (seen.has(item.slug)) continue;
+        seen.add(item.slug);
+        results.push({
+          id: item.id,
+          slug: item.slug,
+          title: item.title,
+          excerpt: item.excerpt,
+          category: item.category,
+          imageUrl: item.imageUrl,
+          type: 'article',
+          source: 'sqlite',
+          aiGenerated: Boolean(item.aiGenerated),
+        });
+      }
+    } catch (e) {
+      console.warn('Search SQLite failed:', e.message);
+    }
+    results.sort((a: any, b: any) => {
+      const aExact = a.title.toLowerCase() === queryLower;
+      const bExact = b.title.toLowerCase() === queryLower;
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+      return 0;
+    });
+    res.json({
+      data: results.slice(0, 20),
+      meta: { page: 1, limit: 20, total: results.length, totalPages: 1, query: q },
     });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
