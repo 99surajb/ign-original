@@ -2110,33 +2110,6 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
 
     return res.status(404).json({ error: 'not_found', message: 'Article not found', code: 404 });
 
-    const pgArticle = await db
-      .select()
-      .from(contentItems)
-      .where(eq(contentItems.slug, slug))
-      .limit(1);
-    if (pgArticle.length === 0) {
-      return res.status(404).json({ error: 'not_found', message: 'Article not found', code: 404 });
-    }
-    const a = pgArticle[0];
-    res.json({
-      data: {
-        id: a.id,
-        slug: a.slug,
-        title: a.title,
-        category: a.category,
-        author: { displayName: a.author?.displayName || 'Staff' },
-        publishedAt: a.publishedAt,
-        imageUrl: a.imageUrl,
-        excerpt: a.excerpt,
-        content: a.body,
-        score: a.score,
-        sourceName: a.sourceName,
-        sourceUrl: a.sourceUrl,
-        aiGenerated: false,
-        tags: [],
-      },
-    });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message || String(err), code: 500 });
   }
