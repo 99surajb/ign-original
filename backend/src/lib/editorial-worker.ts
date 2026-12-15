@@ -127,7 +127,7 @@ Category: ${category}
 Return JSON: {"title": "...", "excerpt": "...", "body": "...", "category": "Gaming|Movies|TV|Anime|Esports|Tech|Reviews", "tags": ["tag1", "tag2"]}`;
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -213,7 +213,7 @@ Return JSON: {"title": "...", "excerpt": "...", "body": "...", "category": "Gami
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: 'meta/llama-3.1-70b-instruct',
+      model: 'google/gemma-3-12b-it',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.7,
       max_tokens: 2000,
