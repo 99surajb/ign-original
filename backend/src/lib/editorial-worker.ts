@@ -262,6 +262,9 @@ async function getUnseenRSSItems(maxCount: number): Promise<Array<{
   const { fetchFeed } = await import('./rss');
   const RSS_FEEDS = [
     { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
+    { name: 'IGN All', url: 'https://feeds.feedburner.com/ign/all', category: 'gaming' },
+    { name: 'Variety', url: 'https://variety.com/feed/', category: 'movies' },
+    { name: 'Anime News Network', url: 'https://www.animenewsnetwork.com/all/rss.xml', category: 'anime' },
   ];
 
   const unseenItems: Array<{
@@ -446,50 +449,7 @@ export async function seedBaselineArticles(): Promise<number> {
 
     console.log(`Editorial worker: Seeded ${inserted} baseline articles into SQLite`);
 
-    // Also seed RSS articles into SQLite for detail page access
-    let rssInserted = 0;
-    try {
-      const { fetchFeed } = await import('./rss');
-      const RSS_FEEDS = [
-        { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
-      ];
-      for (const source of RSS_FEEDS) {
-        const items = await fetchFeed(source);
-        for (const item of items) {
-          const slug = item.link
-            ? item.link.split('/').filter(Boolean).pop() || `rss-${Date.now()}`
-            : `rss-${Date.now()}`;
-          if (existingSlugs.has(slug)) continue;
-          const category = item.category || 'Gaming';
-          const imageUrl = item.imageUrl
-            ? item.imageUrl.startsWith('http')
-              ? `/api/v1/image-proxy?url=${encodeURIComponent(item.imageUrl)}`
-              : item.imageUrl
-            : deterministicIgnImage(slug);
-          await sqliteDb.insert(articles).values({
-            slug,
-            title: item.title,
-            originalUrl: item.link,
-            source: source.name,
-            category,
-            excerpt: item.description || '',
-            body: item.description || `Read more: ${item.link}`,
-            imageUrl,
-            score: null,
-            tags: JSON.stringify([category.toLowerCase()]),
-            aiGenerated: 0,
-            publishedAt: item.pubDate || new Date().toISOString(),
-          } as any);
-          existingSlugs.add(slug);
-          rssInserted++;
-        }
-      }
-      console.log(`Editorial worker: Seeded ${rssInserted} RSS articles into SQLite`);
-    } catch (e: any) {
-      console.warn(`Editorial worker: RSS seed failed: ${e.message}`);
-    }
-
-    return inserted + rssInserted;
+    return inserted;
   } catch (err: any) {
     console.warn(`Editorial worker: Baseline seed failed: ${err.message}`);
     return 0;

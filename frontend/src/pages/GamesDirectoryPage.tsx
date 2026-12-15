@@ -180,20 +180,29 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
                   justifyContent: 'center',
                 }}
               >
-                <span
-                  style={{
-                    position: 'absolute',
-                    bottom: 'var(--space-2)',
-                    left: 'var(--space-2)',
-                    backgroundColor: 'rgba(10, 10, 15, 0.8)',
-                    color: '#ffffff',
-                    fontSize: 'var(--text-xs)',
-                    padding: 'var(--space-0) var(--space-1.5)',
-                    borderRadius: 'var(--radius-md)',
-                  }}
-                >
-                  COVER
-                </span>
+                {game.coverImageUrl || game.imageUrl ? (
+                  <img
+                    src={game.coverImageUrl || game.imageUrl}
+                    alt={game.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    loading="lazy"
+                  />
+                ) : (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      bottom: 'var(--space-2)',
+                      left: 'var(--space-2)',
+                      backgroundColor: 'rgba(10, 10, 15, 0.8)',
+                      color: '#ffffff',
+                      fontSize: 'var(--text-xs)',
+                      padding: 'var(--space-0) var(--space-1.5)',
+                      borderRadius: 'var(--radius-md)',
+                    }}
+                  >
+                    COVER
+                  </span>
+                )}
               </div>
               <div style={{ padding: 'var(--space-3)', flex: 1, display: 'flex', flexDirection: 'column' }}>
                 {game.genres?.slice(0, 1) && (

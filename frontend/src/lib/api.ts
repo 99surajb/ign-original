@@ -135,6 +135,43 @@ export const api = {
   getPopularStories: () =>
     request<PaginatedResponse<ContentItem>>('/api/v1/content?limit=5'),
 
+  /* --- Multi-provider endpoints --- */
+  getMovies: (params?: { page?: number; limit?: string; with_original_language?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.limit) searchParams.set('limit', params.limit);
+    if (params?.with_original_language) searchParams.set('with_original_language', params.with_original_language);
+    return request<PaginatedResponse<any>>(`/api/v1/movies?${searchParams}`);
+  },
+  getTV: (params?: { page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    return request<PaginatedResponse<any>>(`/api/v1/tv?${searchParams}`);
+  },
+  getAnime: (params?: { search?: string; page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    return request<PaginatedResponse<any>>(`/api/v1/anime?${searchParams}`);
+  },
+  getManga: (params?: { page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.limit) searchParams.set('limit', String(params.limit));
+    return request<PaginatedResponse<any>>(`/api/v1/manga?${searchParams}`);
+  },
+  getEsports: () => request<PaginatedResponse<any>>('/api/v1/esports'),
+  getDeals: (params?: { page?: number; pageSize?: number; search?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.pageSize) searchParams.set('pageSize', String(params.pageSize));
+    if (params?.search) searchParams.set('search', params.search);
+    return request<PaginatedResponse<any>>(`/api/v1/deals?${searchParams}`);
+  },
+  getTrendingTicker: () => request<PaginatedResponse<any>>('/api/v1/trending-ticker'),
+
   /* --- Homepage aggregation with graceful fallbacks --- */
   getHomepage: async () => {
     // Try dedicated homepage endpoint first

@@ -57,6 +57,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [countdowns, setCountdowns] = useState<Map<string, string>>(new Map());
   const [visibleNewsCount, setVisibleNewsCount] = useState(8);
   const [newsFilter, setNewsFilter] = useState('All');
+  const [carouselGames, setCarouselGames] = useState<any[]>([]);
+  const [carouselMovies, setCarouselMovies] = useState<any[]>([]);
+  const [carouselAnime, setCarouselAnime] = useState<any[]>([]);
+  const [carouselEsports, setCarouselEsports] = useState<any[]>([]);
+  const [carouselDeals, setCarouselDeals] = useState<any[]>([]);
 
   // Compute countdowns immediately for mostAnticipated games
   const computeCountdowns = () => {
@@ -129,6 +134,21 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
               title: firstTrailer.title,
             });
           }
+          // Fetch carousel data in parallel (non-blocking)
+          Promise.allSettled([
+            api.getGames({ limit: 10 }),
+            api.getMovies({ limit: '10' }),
+            api.getAnime({ limit: 10 }),
+            api.getEsports(),
+            api.getDeals({ pageSize: 10 }),
+          ]).then(([gamesRes, moviesRes, animeRes, esportsRes, dealsRes]) => {
+            if (!mounted) return;
+            if (gamesRes.status === 'fulfilled') setCarouselGames(gamesRes.value.data || []);
+            if (moviesRes.status === 'fulfilled') setCarouselMovies(moviesRes.value.data || []);
+            if (animeRes.status === 'fulfilled') setCarouselAnime(animeRes.value.data || []);
+            if (esportsRes.status === 'fulfilled') setCarouselEsports(esportsRes.value.data || []);
+            if (dealsRes.status === 'fulfilled') setCarouselDeals(dealsRes.value.data || []);
+          });
         }
       } catch (err: any) {
         if (mounted) {
@@ -309,7 +329,129 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           </section>
         )}
 
-        {/* 2. Main Hero Banner (.tr-hero-banner) */}
+        {/* Carousels: Trending Games, Movies, Anime, Esports, Deals */}
+        <section style={{ marginBottom: 'var(--space-8)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Trending Now</h2>
+          </div>
+          {carouselGames.length > 0 && (
+            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track">
+                {carouselGames.map((game: any) => (
+                  <article key={`carousel-game-${game.slug || game.id}`} className="tr-carousel-item" style={{ width: '220px', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                      {game.coverImageUrl ? (
+                        <img
+                          src={game.coverImageUrl}
+                          alt={game.title}
+                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                        />
+                      ) : null}
+                      {game.rating && (
+                        <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'rgba(191,19,19,0.95)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
+                          {Math.round(game.rating)}
+                        </div>
+                      )}
+                    </div>
+                    <Link to={`/games/${game.slug || slugify(game.title)}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {game.title}
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          {carouselMovies.length > 0 && (
+            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track">
+                {carouselMovies.map((movie: any) => (
+                  <article key={`carousel-movie-${movie.externalId || movie.id}`} className="tr-carousel-item" style={{ width: '160px', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '150%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                      {movie.posterUrl ? (
+                        <img
+                          src={movie.posterUrl}
+                          alt={movie.title}
+                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                        />
+                      ) : null}
+                    </div>
+                    <Link to={`/movies/${movie.slug || slugify(movie.title)}`} style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {movie.title}
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          {carouselAnime.length > 0 && (
+            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track">
+                {carouselAnime.map((anime: any) => (
+                  <article key={`carousel-anime-${anime.externalId || anime.id}`} className="tr-carousel-item" style={{ width: '160px', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '150%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                      {anime.posterUrl || anime.coverUrl ? (
+                        <img
+                          src={anime.posterUrl || anime.coverUrl}
+                          alt={anime.title}
+                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                        />
+                      ) : null}
+                    </div>
+                    <Link to={`/anime/${anime.slug || slugify(anime.title)}`} style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {anime.title}
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          {carouselEsports.length > 0 && (
+            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track">
+                {carouselEsports.map((match: any) => (
+                  <article key={`carousel-esports-${match.id}`} className="tr-carousel-item" style={{ width: '200px', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-2)', textAlign: 'center' }}>
+                      <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)' }}>{match.league}</div>
+                      <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginBottom: 'var(--space-0.5)', lineHeight: '1.2' }}>{match.team1} vs {match.team2}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>{match.status}</div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          {carouselDeals.length > 0 && (
+            <div className="tr-carousel">
+              <div className="tr-carousel-track">
+                {carouselDeals.map((deal: any) => (
+                  <article key={`carousel-deal-${deal.id}`} className="tr-carousel-item" style={{ width: '180px', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
+                      {deal.thumbnail ? (
+                        <img
+                          src={deal.thumbnail}
+                          alt={deal.title}
+                          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                          loading="lazy"
+                        />
+                      ) : null}
+                      <div style={{ position: 'absolute', top: '4px', right: '4px', backgroundColor: '#10b981', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
+                        -{deal.discount}%
+                      </div>
+                    </div>
+                    <Link to={deal.url} style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {deal.title}
+                    </Link>
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>${deal.price}</div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
         {featured && featured.length > 0 && (
           <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-8)' }}>
             <Link to={`/articles/${featured[0].slug}`} style={{ display: 'block', textDecoration: 'none' }}>

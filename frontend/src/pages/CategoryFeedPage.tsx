@@ -26,16 +26,17 @@ export default function CategoryFeedPage() {
     if (!categorySlug) return;
     let mounted = true;
     async function loadData() {
-      try {
-        setLoading(true);
-        // Hard loading timeout — never stay on spinner forever
-        const hardTimeout = setTimeout(() => {
-          if (mounted && loading) {
-            setError('Category took too long to load. Please try again.');
-            setLoading(false);
-          }
-        }, 10000);
+      setLoading(true);
+      setError(null);
+      // Hard loading timeout — never stay on spinner forever
+      const hardTimeout = setTimeout(() => {
+        if (mounted && loading) {
+          setError('Category took too long to load. Please try again.');
+          setLoading(false);
+        }
+      }, 10000);
 
+      try {
         // Fetch category metadata + content filtered by category slug
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -45,25 +46,45 @@ export default function CategoryFeedPage() {
         ]);
         clearTimeout(timeoutId);
         clearTimeout(hardTimeout);
+
         const cat =
           categoriesRes.data.find((c: any) => c.slug === categorySlug) ||
           { name: categorySlug, description: '', color: '#6b7280' };
+
+        // Defensively accept { category, items }, { data, items }, { articles }, or raw array
+        let items: any[] = [];
+        const cr: any = contentRes;
+        if (Array.isArray(cr)) {
+          items = cr;
+        } else if (cr && cr.items) {
+          items = cr.items;
+        } else if (cr && cr.data && Array.isArray(cr.data)) {
+          items = cr.data;
+        } else if (cr && cr.articles) {
+          items = cr.articles;
+        } else if (cr && cr.data && !Array.isArray(cr.data)) {
+          // { data: <category> } only — no items
+          items = [];
+        } else {
+          items = [];
+        }
+
         if (mounted) {
           setCategory(cat);
-          setContent(contentRes.data);
-          setError(null);
+          setContent(items);
         }
 
         // For /gaming, also fetch live IGDB trending games
         if (categorySlug === 'gaming') {
           try {
             const gamesRes = await api.getGames({ limit: 8 });
-            if (mounted) setGames(gamesRes.data);
+            if (mounted) setGames(gamesRes.data || []);
           } catch {
             // IGDB unavailable — games section stays empty
           }
         }
       } catch (err: any) {
+        clearTimeout(hardTimeout);
         if (mounted) {
           setError(err.message || 'Failed to load category');
           setLoading(false);
@@ -96,8 +117,8 @@ export default function CategoryFeedPage() {
     );
   }
 
-  const featured = content.find((c) => c.featured);
-  const rest = content.filter((c) => !c.featured);
+  const featured = content.find((c) => c.featured || c.type === 'featured');
+  const rest = content.filter((c) => !(c.featured || c.type === 'featured'));
 
   return (
     <AppShell>
@@ -131,7 +152,7 @@ export default function CategoryFeedPage() {
             <ArticleCard
               key={item.id}
               {...item}
-              category={item.category?.name || item.categoryId}
+              category={item.category?.name || item.categoryId || item.category}
             />
           ))}
           {rest.length === 0 && (

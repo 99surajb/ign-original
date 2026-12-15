@@ -245,3 +245,34 @@
 .tr-shell > * {
   min-height: 0 !important;
 }
+
+/* Live auto-scrolling ticker marquee */
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+/* Infinite right-to-left category carousels */
+.tr-carousel {
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.tr-carousel::-webkit-scrollbar {
+  display: none !important;
+}
+.tr-carousel-track {
+  display: flex !important;
+  gap: var(--space-4) !important;
+  animation: carousel-scroll 40s linear infinite !important;
+}
+.tr-carousel-track:hover {
+  animation-play-state: paused !important;
+}
+.tr-carousel-item {
+  flex-shrink: 0 !important;
+}
+@keyframes carousel-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}

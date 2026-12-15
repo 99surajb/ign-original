@@ -1,6 +1,8 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
@@ -1251,6 +1253,9 @@ app.get('/api/v1/categories', async (_req, res) => {
 app.get('/api/v1/categories/:slug', async (_req, res) => {
   try {
     const { slug } = _req.params;
+    const page = parseInt(_req.query.page as string, 10) || 1;
+    const limit = parseInt(_req.query.limit as string, 10) || 20;
+
     const fallbackCategories: any[] = [
       { id: '1', slug: 'gaming', name: 'Gaming', description: 'Gaming news, reviews, and previews', color: '#ef4444', sortOrder: 1 },
       { id: '2', slug: 'anime', name: 'Anime', description: 'Anime news and reviews', color: '#8b5cf6', sortOrder: 2 },
@@ -1263,8 +1268,159 @@ app.get('/api/v1/categories/:slug', async (_req, res) => {
       { id: '9', slug: 'guides', name: 'Guides', description: 'Game guides and walkthroughs', color: '#6366f1', sortOrder: 9 },
     ];
     const cat = fallbackCategories.find((c) => c.slug === slug);
-    if (cat) return res.json({ data: cat });
-    res.status(404).json({ error: 'not_found', message: 'Category not found', code: 404 });
+    if (!cat) {
+      return res.status(404).json({ error: 'not_found', message: 'Category not found', code: 404 });
+    }
+
+    // Get articles from SQLite + in-memory store filtered by category
+    let allArticles: any[] = [];
+    try {
+      const sqliteItems = await sqliteDb.select().from(sqliteArticles);
+      allArticles = sqliteItems.map((a: any) => ({
+        id: a.id,
+        slug: a.slug,
+        title: a.title,
+        excerpt: a.excerpt,
+        body: a.body,
+        category: a.category,
+        imageUrl: a.imageUrl,
+        publishedAt: a.publishedAt,
+        author: 'TORN RING Staff',
+        sourceName: a.source,
+        sourceUrl: a.originalUrl,
+        type: 'article',
+        score: a.score,
+      }));
+    } catch (sqliteErr) {
+      console.warn('SQLite content query failed:', sqliteErr.message);
+    }
+
+    const sqliteSlugs = new Set(allArticles.map((a) => a.slug));
+    const storeItems = Array.from(articleStore.values()).filter((a: any) => !sqliteSlugs.has(a.slug));
+    allArticles = [...allArticles, ...storeItems.map((a: any) => ({
+      id: a.id,
+      slug: a.slug,
+      title: a.title,
+      excerpt: a.excerpt,
+      body: a.body,
+      category: a.category,
+      imageUrl: a.imageUrl,
+      publishedAt: a.publishedAt,
+      author: a.author || 'IGN India Staff',
+      sourceName: a.sourceName || 'IGN India',
+      sourceUrl: a.sourceUrl,
+      type: a.type || 'article',
+      score: a.score,
+    }))];
+
+    // Filter by category
+    allArticles = allArticles.filter((a) =>
+      typeof a.category === 'string' && a.category.toLowerCase().includes(slug.toLowerCase())
+    );
+
+    // Sort by publishedAt desc
+    allArticles.sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
+
+    const total = allArticles.length;
+    const offset = (page - 1) * limit;
+    const paginated = allArticles.slice(offset, offset + limit);
+
+    // Merge live provider data based on category type
+    let liveItems: any[] = [];
+    try {
+      if (slug === 'anime' || slug === 'manga') {
+        const [anime] = await Promise.allSettled([fetchAniListAnime({ perPage: limit, page })]);
+        if (anime.status === 'fulfilled') liveItems = anime.value.map((a: any) => ({
+          id: a.id,
+          slug: a.slug,
+          title: a.title,
+          excerpt: a.description?.slice(0, 160) || '',
+          body: a.description || '',
+          category: 'Anime',
+          imageUrl: a.posterUrl || a.coverUrl,
+          publishedAt: a.releaseDate || new Date().toISOString(),
+          author: 'AniList',
+          sourceName: 'AniList',
+          sourceUrl: undefined,
+          type: 'anime',
+          score: a.score ?? null,
+        }));
+      } else if (slug === 'esports') {
+        const [esports] = await Promise.allSettled([fetchPandaScoreMatches({ type: 'upcoming' })]);
+        if (esports.status === 'fulfilled') liveItems = esports.value.map((m: any) => ({
+          id: m.id,
+          slug: m.slug,
+          title: `${m.team1} vs ${m.team2}`,
+          excerpt: `${m.league} — ${m.status}`,
+          body: `Esports match: ${m.team1} vs ${m.team2}`,
+          category: 'Esports',
+          imageUrl: undefined,
+          publishedAt: m.startTime || new Date().toISOString(),
+          author: 'PandaScore',
+          sourceName: 'PandaScore',
+          sourceUrl: undefined,
+          type: 'esports',
+          score: null,
+        }));
+      } else if (slug === 'movies' || slug === 'tv') {
+        const [movies, tv] = await Promise.allSettled([
+          fetchTMMoviesTrending(),
+          fetchTMTVTrending(),
+        ]);
+        const allMedia: any[] = [];
+        if (movies.status === 'fulfilled') allMedia.push(...movies.value);
+        if (tv.status === 'fulfilled') allMedia.push(...tv.value);
+        liveItems = allMedia.slice(0, limit).map((m: any) => ({
+          id: m.id,
+          slug: m.slug,
+          title: m.title || m.name,
+          excerpt: m.overview?.slice(0, 160) || '',
+          body: m.overview || '',
+          category: slug === 'movies' ? 'Movies' : 'TV',
+          imageUrl: m.posterUrl,
+          publishedAt: m.releaseDate || m.firstAirDate || new Date().toISOString(),
+          author: 'TMDB',
+          sourceName: 'TMDB',
+          sourceUrl: undefined,
+          type: slug === 'movies' ? 'movie' : 'tv',
+          score: m.voteAverage ?? null,
+        }));
+      } else if (slug === 'gaming' || slug === 'reviews') {
+        const [igdbGames, rawgGames] = await Promise.allSettled([
+          fetchIGDBGames({ limit: Math.ceil(limit / 2), page: 1 }),
+          fetchRAWGGames({ page: 1, pageSize: Math.ceil(limit / 2) }),
+        ]);
+        const allGames: any[] = [];
+        if (igdbGames.status === 'fulfilled') allGames.push(...igdbGames.value);
+        if (rawgGames.status === 'fulfilled') allGames.push(...rawgGames.value);
+        liveItems = allGames.slice(0, limit).map((g: any) => ({
+          id: g.id,
+          slug: g.slug,
+          title: g.title,
+          excerpt: g.description?.slice(0, 160) || '',
+          body: g.description || '',
+          category: 'Gaming',
+          imageUrl: g.coverImageUrl,
+          publishedAt: g.releaseDate || new Date().toISOString(),
+          author: g.source,
+          sourceName: g.source,
+          sourceUrl: g.storeUrl,
+          type: 'game',
+          score: g.rating ?? g.aggregatedRating ?? null,
+        }));
+      }
+    } catch (liveErr) {
+      console.warn(`Live data fetch for ${slug} failed:`, liveErr.message);
+    }
+
+    // Merge live items at the top
+    const merged = [...liveItems, ...paginated];
+
+    res.json({
+      data: cat,
+      items: merged,
+      meta: { page, limit, total: merged.length, totalPages: Math.ceil(merged.length / limit) },
+    });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
