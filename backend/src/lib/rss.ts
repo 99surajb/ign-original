@@ -143,7 +143,7 @@ function extractMetaImage(html: string): string | undefined {
   return undefined;
 }
 
-import { googleNewsDecoder } from 'google-news-decoder';
+import googleNewsDecoder from 'google-news-decoder';
 
 async function decodeGoogleNewsUrl(googleUrl: string): Promise<string | undefined> {
   if (!googleUrl.includes('news.google.com')) return undefined;
