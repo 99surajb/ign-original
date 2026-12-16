@@ -44,6 +44,7 @@ function App() {
             <Route path="/science" element={<CategoryFeedPage />} />
             <Route path="/sports" element={<CategoryFeedPage />} />
             <Route path="/lifestyle" element={<CategoryFeedPage />} />
+            <Route path="/community" element={<CategoryFeedPage />} />
             <Route path="/discover" element={<DiscoverPage />} />
                         <Route path="/anime/:slug" element={<MediaDetailPage />} />
                         <Route path="/movies/:slug" element={<MediaDetailPage />} />
