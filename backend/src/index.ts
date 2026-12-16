@@ -86,7 +86,7 @@ function deterministicIgnImage(slug: string): string {
     hash = ((hash << 5) - hash + slug.charCodeAt(k)) | 0;
   }
   const idx = Math.abs(hash) % 50 + 1;
-  return `/scraped-images/img_${String(idx).padStart(2, '0')}.jpg`;
+  return '';
 }
 
 
@@ -721,7 +721,7 @@ try {
 }
 
 function deterministicLocalImage(slugOrTitle: string | undefined, catalog: string[]): string {
-  if (!catalog.length) return '/scraped-images/img_01.jpg';
+  if (!catalog.length) return '';
   const input = (slugOrTitle || 'default');
   let hash = 0;
   for (let i = 0; i < input.length; i++) {
