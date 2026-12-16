@@ -319,23 +319,86 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
     <AppShell sidebarOpen={sidebarOpen ?? true} onToggle={onToggle}>
       <main className="tr-main">
         <TopTrendingBar />
-        {/* 1. Featured Video / Podcast Theater (.tr-theater) */}
-        <section className="tr-theater" style={{ marginBottom: 'var(--space-8)' }}>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-4)' }}>
-            Featured Video / Podcast
-          </h2>
-          <div style={{ backgroundColor: '#000000', borderRadius: '10px', overflow: 'hidden', position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%' }}>
-            {activeVideo !== null ? (
-              <iframe
-                src={`https://www.youtube.com/embed/${activeVideo.videoId}?autoplay=1`}
-                title={activeVideo.title}
-                style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : (
-              <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                No video available
+        {/* 1. Bento Hero: Featured Video/Podcast + Trending Now Top 3 + Games Hype Index */}
+        <section
+          className="tr-theater"
+          style={{
+            marginBottom: 'var(--space-8)',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gap: 'var(--space-5)',
+            alignItems: 'stretch',
+          }}
+        >
+          {/* Left: Featured Video / Podcast */}
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-2)' }}>
+              🔥 Featured Video / Podcast • Exclusive First Look
+            </div>
+            <div style={{ backgroundColor: '#000000', borderRadius: '12px', overflow: 'hidden', position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', border: '1px solid var(--border-primary)' }}>
+              {activeVideo !== null ? (
+                <iframe
+                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?autoplay=1&mute=1`}
+                  title={activeVideo.title}
+                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 0 }}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                  No video available
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Top 3 Stories + Games Hype Index */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-4)' }}>
+              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
+                📈 Trending Now • Top 3 Stories
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                {(discoverItems.length > 0 ? discoverItems : latestNews).slice(0, 3).map((item: any, idx: number) => (
+                  <Link
+                    key={`hero-top3-${item.slug || idx}`}
+                    to={`/articles/${item.slug || `item-${item.id}`}`}
+                    style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', textDecoration: 'none', paddingBottom: idx < 2 ? '8px' : 0, borderBottom: idx < 2 ? '1px solid var(--border-primary)' : 'none' }}
+                  >
+                    <span style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-base)', fontWeight: 800, color: 'var(--color-primary)', minWidth: '22px' }}>
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.3 }}>
+                      {item.title}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {trendingGames.length > 0 && (
+              <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-4)' }}>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
+                  🎮 Trending Games Hype Index
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-2)' }}>
+                  {trendingGames.slice(0, 4).map((g: any, idx: number) => (
+                    <Link
+                      key={`hype-${g.slug || idx}`}
+                      to={`/games/${g.slug}`}
+                      style={{ display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
+                    >
+                      <div style={{ aspectRatio: '16/9', background: '#111' }}>
+                        {g.coverImageUrl && (
+                          <img src={g.coverImageUrl} alt={g.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        )}
+                      </div>
+                      <div style={{ padding: '6px', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {g.title}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
               </div>
             )}
           </div>
