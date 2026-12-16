@@ -478,6 +478,90 @@ export default function DiscoverPage() {
             No more stories to discover.
           </div>
         )}
+        {/* Newsletter & Controls */}
+        <section style={{ padding: '0 var(--space-8) var(--space-10)' }}>
+          <div
+            style={{
+              background: 'linear-gradient(135deg, rgba(229,9,20,0.12) 0%, var(--bg-surface) 100%)',
+              border: '1px solid var(--border-primary)',
+              borderRadius: 'var(--radius-xl)',
+              padding: 'var(--space-6)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-4)',
+              marginBottom: 'var(--space-6)',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '0.02em' }}>
+                NEVER MISS A BEAT • JOIN THE TORN RING COMMUNITY
+              </div>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: '4px' }}>
+                Get the freshest gaming, anime, and tech discoveries in your inbox daily.
+              </div>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const input = e.currentTarget.querySelector('input');
+                if (input && input.value) {
+                  localStorage.setItem('tr_newsletter_email', input.value);
+                  input.value = '';
+                }
+              }}
+              style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}
+            >
+              <input
+                type="email"
+                required
+                placeholder="Enter your email"
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-primary)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  fontSize: 'var(--text-xs)',
+                  minWidth: '220px',
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 'var(--radius-md)',
+                  border: 'none',
+                  background: 'var(--color-primary)',
+                  color: '#fff',
+                  fontSize: 'var(--text-xs)',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Subscribe Now
+              </button>
+            </form>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-3)' }}>
+            <button
+              type="button"
+              onClick={() => fetchDiscover(1, false)}
+              style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
+            >
+              ↻ Refresh Feed
+            </button>
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Back to Top ↑
+            </button>
+          </div>
+        </section>
       </main>
     </AppShell>
   );
