@@ -4,6 +4,27 @@
 - **Agent:** Antigravity
 - **Date:** 2026-12-16
 - **Branch:** main
+- **Phase:** Phase 3 — Autonomous Ingestion, Persisted Article Lookup & SEO
+
+### What Was Done
+- **Persisted Article Lookup:** Wired `findPersistedArticleBySlug` into `/api/v1/articles/:slug` in `backend/src/index.ts` so persisted Discover articles in PostgreSQL `content_items` resolve immediately without 404s.
+- **SEO & Syndication:** Created `backend/src/routes/seo.ts` serving `/sitemap.xml` and `/rss.xml` from persisted `content_items` (with static route fallback), mounted in `backend/src/index.ts`.
+- **Autonomous Scheduler:** Created `backend/src/lib/scheduler.ts` (`startAutonomousScheduler`, 15-min interval with concurrency lock) to periodically run `discoverContent` + `persistDiscoveredArticles`, started on server boot.
+
+### Checks Run
+- `npm run typecheck --workspace=frontend`: **PASS (0 errors)**
+- `npm run test --workspace=backend`: **PASS (17/17 tests)**
+
+### Next Steps
+1. **Phase 4:** Add Supertest API tests for `/api/v1/discover`, `/api/v1/articles/:slug`, `/sitemap.xml`, `/rss.xml`, and upgrade Playwright QA to crawl clicked detail pages.
+2. Clear remaining `backend` `tsc --noEmit` errors as remaining routes are extracted from `backend/src/index.ts`.
+
+---
+
+## Agent & Commit (Previous)
+- **Agent:** Antigravity
+- **Date:** 2026-12-16
+- **Branch:** main
 - **Phase:** Phase 2 (Part 1) — Frontend Typecheck Clean + Discover Article Persistence
 
 ### What Was Done

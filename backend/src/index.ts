@@ -28,7 +28,9 @@ import {
   apicalypseEscape,
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
-import { persistDiscoveredArticles } from './lib/article-store';
+import { persistDiscoveredArticles, findPersistedArticleBySlug } from './lib/article-store';
+import { seoRouter } from './routes/seo';
+import { startAutonomousScheduler } from './lib/scheduler';
 import {
   discoverContent,
   fetchGoogleTrends,
@@ -3129,9 +3131,29 @@ app.get('/api/v1/admin/pipeline-status', async (_req, res) => {
 // ============================================================
 app.get('/api/v1/articles/:slug', async (req, res) => {
   try {
-    const { slug } = req.params;
+    const slug = String(req.params.slug);
 
-    // Try SQLite first
+    // Check PostgreSQL persisted articles first (prevents 404s for Discover items)
+    const persisted = await findPersistedArticleBySlug(slug);
+    if (persisted) {
+      return res.json({
+        data: {
+          id: persisted.id,
+          slug: persisted.slug,
+          title: persisted.title,
+          excerpt: persisted.excerpt || persisted.title,
+          body: persisted.body,
+          imageUrl: persisted.imageUrl,
+          publishedAt: persisted.publishedAt,
+          sourceName: persisted.sourceName || 'TORN RING',
+          sourceUrl: persisted.sourceUrl,
+          category: { name: 'News', slug: 'news' },
+          author: { displayName: persisted.sourceName || 'TORN RING Editorial' },
+        },
+      });
+    }
+
+    // Try SQLite next
     let sqliteArticle = null;
     try {
       const result = await sqliteDb
@@ -3458,6 +3480,8 @@ app.get('/api/v1/search', async (req, res) => {
   }
 });
 
+app.use(seoRouter);
+
 // 404 handler
 app.use((_req, res) => {
   res.status(404).json({ error: 'not_found', message: 'Route not found', code: 404 });
@@ -3476,4 +3500,5 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 app.listen(PORT, () => {
   console.log(`TORN RING API running on http://localhost:${PORT}`);
   console.log(`Health endpoint: http://localhost:${PORT}/api/v1/health`);
+  startAutonomousScheduler();
 });
