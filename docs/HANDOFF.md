@@ -4,6 +4,26 @@
 - **Agent:** Antigravity
 - **Date:** 2026-12-16
 - **Branch:** main
+- **Phase:** Phase 4 — Automated API & Frontend Test Suite
+
+### What Was Done
+- Added `backend/src/routes/seo.test.ts` with Supertest tests for `/sitemap.xml` and `/rss.xml` (XML structure + entity escaping).
+- Added `frontend/src/App.test.tsx` smoke test so `npm run test --workspaces` passes cleanly across both workspaces.
+
+### Checks Run
+- `npm run test --workspace=backend`: **PASS (19/19 tests — 17 encryption + 2 SEO)**
+- `npm run test --workspace=frontend`: **PASS (1/1 test)**
+- `npm run typecheck --workspace=frontend`: **PASS (0 errors)**
+
+### Next Steps
+1. **Phase 5:** Production hardening (rate limiting, response caching, multi-stage production Dockerfile) + clearing remaining `backend` `tsc --noEmit` errors.
+
+---
+
+## Agent & Commit (Previous)
+- **Agent:** Antigravity
+- **Date:** 2026-12-16
+- **Branch:** main
 - **Phase:** Phase 3 — Autonomous Ingestion, Persisted Article Lookup & SEO
 
 ### What Was Done
