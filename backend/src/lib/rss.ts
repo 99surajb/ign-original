@@ -127,6 +127,22 @@ function extractAttr(item: string, tag: string, attr: string): string | undefine
   return match ? match[1] : undefined;
 }
 
+function extractMetaImage(html: string): string | undefined {
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image(?::src)?["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image(?::src)?["']/i,
+  ];
+  for (const re of patterns) {
+    const m = re.exec(html);
+    if (m && m[1].startsWith('http') && !m[1].includes('lh3.googleusercontent.com')) {
+      return m[1];
+    }
+  }
+  return undefined;
+}
+
 async function extractImageUrl(
   item: string,
   itemLink: string,
@@ -165,8 +181,8 @@ async function extractImageUrl(
       });
       if (res.ok) {
         const html = await res.text();
-        const ogMatch = /<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']/i.exec(html);
-        if (ogMatch && ogMatch[1].startsWith('http')) return ogMatch[1];
+        const ogImg = extractMetaImage(html);
+        if (ogImg) return ogImg;
       }
     } catch {
       // Source fetch failed — fall through to Google News redirect
@@ -186,8 +202,8 @@ async function extractImageUrl(
     });
     if (res.ok) {
       const html = await res.text();
-      const ogMatch = /<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']/i.exec(html);
-      if (ogMatch && ogMatch[1].startsWith('http')) return ogMatch[1];
+      const ogImg = extractMetaImage(html);
+      if (ogImg) return ogImg;
     }
   } catch {
     // og:image fetch failed — fall through to deterministic fallback
