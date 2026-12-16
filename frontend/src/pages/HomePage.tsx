@@ -408,7 +408,12 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {trailersList.length > 0 && (
           <section style={{ marginBottom: 'var(--space-8)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Trailers</h2>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>
+                🎬 Trending Trailers &amp; Exclusive Teasers
+              </h2>
+              <Link to="/videos" style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-primary)', textDecoration: 'none' }}>
+                View All →
+              </Link>
             </div>
             <div className="tr-grid-4">
               {trailersList.slice(0, 4).map((video: any, i) => {
