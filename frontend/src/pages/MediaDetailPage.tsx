@@ -178,7 +178,7 @@ export default function MediaDetailPage() {
               loading="eager"
               referrerPolicy="no-referrer"
               onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = '/scraped-images/img_01.jpg';
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
               }}
             />
           ) : (
