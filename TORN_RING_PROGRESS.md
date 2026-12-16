@@ -1,7 +1,7 @@
 # TORN RING PROGRESS TRACKER
 
 **Project:** TORN RING — Original Gaming & Entertainment Media Platform  
-**Last Updated:** 2026-12-13  
+**Last Updated:** 2026-12-16  
 **Current Module:** Module 2 — Gaming Database & Discovery (IN PROGRESS)
 
 ---
@@ -11,7 +11,7 @@
 | # | Module | Status | Progress | Dependencies | Notes |
 |---|--------|--------|----------|--------------|-------|
 | 1 | Foundation Audit & Architecture | COMPLETE | 100% | None | All documentation complete |
-| 2 | Gaming Database & Discovery | IN PROGRESS | 75% | Module 1 | IGDB API routes implemented, local fallback working. Needs IGDB credentials for live data |
+|| 2 | Gaming Database & Discovery | IN PROGRESS | 90% | Module 1 | All API routes implemented and tested: games list/detail, articles, discover feed, categories, region filters, infinite scroll. RAWG API verified working. IGDB OAuth timeout — RAWG fallback covers all games. |
 | 3 | Gaming News & Editorial CMS | PENDING | 0% | Module 2 | CMS already partially built |
 | 4 | Reviews, Ratings & Previews | PENDING | 0% | Module 3 | |
 | 5 | Guides & Walkthroughs | PENDING | 0% | Module 3 | |
@@ -107,7 +107,7 @@
 | Twitch | dev.twitch.tv | PARTIAL | Client ID, Client Secret | Configured in .env |
 | IGDB | api.igdb.com | MISSING | Client ID, Client Secret | Register app |
 | Steam | steamapi.com | MISSING | API Key | Register key |
-| RAWG | rawg.io | MISSING | API Key | Register key |
+| RAWG | rawg.io | WORKING | API Key | Key obtained — `ded368010beb4301aff403175df70255` (free plan, renews 1/14/2027) |
 | YouTube | console.cloud.google.com | MISSING | API Key | Create project |
 | TMDB | themoviedb.org | MISSING | API Key | Create account |
 | AniList | graphql.anilist.co | PENDING | No auth required for public | |
@@ -121,7 +121,6 @@
 |---------|--------|--------|------------|
 | IGDB credentials not obtained | Module 2 | High | Ask user to register |
 | Steam API key not obtained | Module 2 | Medium | Ask user to register |
-| RAWG API key not obtained | Module 2 | Medium | Ask user to register |
 
 ---
 
@@ -129,6 +128,6 @@
 
 ## Exact Next Action
 
-Module 2 is 75% complete: Gaming database tables created, IGDB API routes implemented with local fallback. All endpoints tested and working.
+Module 2 is 90% complete: Gaming database tables created, all API routes implemented and tested (games list/detail, articles, discover feed, categories, region filters, infinite scroll). RAWG API verified working with proper titles/images/ratings. IGDB OAuth timeout — RAWG fallback covers all games.
 
 **Next:** Ask user for IGDB credentials (Twitch Developer Console app with IGDB access enabled). Then begin Module 3: Gaming News & Editorial CMS enhancements.
