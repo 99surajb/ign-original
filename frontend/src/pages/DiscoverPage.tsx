@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoadingSpinner } from '@/components';
 import { api } from '@/lib/api';
@@ -299,11 +300,104 @@ export default function DiscoverPage() {
           </div>
         </section>
 
+        {/* Bento Hero + Top 5 Trending Stories */}
+        {discoverItems.length > 0 && (
+          <section
+            style={{
+              padding: '0 var(--space-8)',
+              marginBottom: 'var(--space-8)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+              gap: 'var(--space-5)',
+            }}
+          >
+            {/* Featured Discovery Hero */}
+            <Link
+              to={`/articles/${discoverItems[0].slug || `item-${discoverItems[0].id}`}`}
+              style={{
+                position: 'relative',
+                minHeight: '340px',
+                borderRadius: 'var(--radius-xl)',
+                overflow: 'hidden',
+                border: '1px solid var(--border-primary)',
+                background: 'linear-gradient(135deg, #1a1d24 0%, #0f1115 100%)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'flex-end',
+                textDecoration: 'none',
+              }}
+            >
+              {discoverItems[0].imageUrl && (
+                <img
+                  src={discoverItems[0].imageUrl}
+                  alt={discoverItems[0].title}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              )}
+              <div
+                style={{
+                  position: 'relative',
+                  zIndex: 1,
+                  padding: 'var(--space-6)',
+                  background: 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.55) 60%, transparent 100%)',
+                }}
+              >
+                <span style={{ display: 'inline-block', fontSize: '11px', fontWeight: 700, background: 'var(--color-primary)', color: '#fff', padding: '3px 10px', borderRadius: '999px', marginBottom: '10px', textTransform: 'uppercase' }}>
+                  🔥 Featured Discovery
+                </span>
+                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, color: '#fff', margin: '0 0 8px 0', lineHeight: 1.25 }}>
+                  {discoverItems[0].title}
+                </h2>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'rgba(255,255,255,0.75)' }}>
+                  {discoverItems[0].sourceName || 'TORN RING Editorial'} • {discoverItems[0].category || 'News'}
+                </div>
+              </div>
+            </Link>
+
+            {/* Top 5 Trending Stories */}
+            <div
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-xl)',
+                padding: 'var(--space-5)',
+              }}
+            >
+              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-4)' }}>
+                🔥 Top 5 Trending Stories
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                {discoverItems.slice(1, 6).map((item, idx) => (
+                  <Link
+                    key={`top5-${item.slug || idx}`}
+                    to={`/articles/${item.slug || `item-${item.id}`}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 'var(--space-3)',
+                      textDecoration: 'none',
+                      paddingBottom: idx < 4 ? 'var(--space-3)' : 0,
+                      borderBottom: idx < 4 ? '1px solid var(--border-primary)' : 'none',
+                    }}
+                  >
+                    <span style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 800, color: 'var(--color-primary)', minWidth: '24px' }}>
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                      {item.title}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Discover Story Cards Grid */}
         <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-10)' }}>
           <div className="discover-grid">
-            {discoverItems.map((item, i) => (
-              <DiscoverCard key={`discover-${item.id || item.slug || i}`} item={item} index={i} />
+            {discoverItems.slice(6).map((item, i) => (
+              <DiscoverCard key={`discover-${item.id || item.slug || i}`} item={item} index={i + 6} />
             ))}
           </div>
         </section>
