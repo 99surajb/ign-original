@@ -638,118 +638,22 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           )}
         </section>
 
-        {/* 2. Discover Feed */}
-        <section style={{ marginBottom: 'var(--space-10)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Discover</h2>
-              <Link to="/discover" style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-primary)', textDecoration: 'none', marginLeft: 'var(--space-2)' }}>
-                Open Full Discover →
-              </Link>
-            </div>
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-              {REGIONS.map((r) => (
-                <button
-                  key={r.value}
-                  onClick={() => { setDiscoverRegion(r.value); setDiscoverLoading(true); }}
-                  style={{
-                    fontSize: 'var(--text-xs)',
-                    fontWeight: 'var(--font-weight-medium)',
-                    color: discoverRegion === r.value ? '#ffffff' : 'var(--text-secondary)',
-                    backgroundColor: discoverRegion === r.value ? 'var(--color-primary)' : 'transparent',
-                    border: 'none',
-                    padding: 'var(--space-0.5) var(--space-2)',
-                    borderRadius: 'var(--radius-md)',
-                    cursor: 'pointer',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                  }}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {discoverLoading ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)' }}>
-              <LoadingSpinner size="sm" label="Loading discover..." />
-            </div>
-          ) : discoverItems.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--text-muted)' }}>
-              No discover content available for {discoverRegion}.
-            </div>
-          ) : (
-            <>
-              {/* Rising Trends Pills */}
-              {discoverTrends.length > 0 && (
-                <div style={{ marginBottom: 'var(--space-4)', overflowX: 'auto', paddingBottom: 'var(--space-2)' }}>
-                  <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: 'var(--space-2)' }}>
-                    Rising Trends
-                  </span>
-                  <div style={{ display: 'flex', gap: 'var(--space-2)', animation: 'marquee 20s linear infinite' }}>
-                    {discoverTrends.slice(0, 8).map((trend, i) => (
-                      <button
-                        key={`trend-${i}`}
-                        onClick={() => {
-                          setDiscoverLoading(true);
-                          api.getDiscover({ region: discoverRegion, search: trend.query, limit: 10, page: 1 }).then((res) => {
-                            setDiscoverItems(res.value.items || []);
-                            setDiscoverHasMore(!!res.value.hasMore);
-                            setDiscoverPage(1);
-                            setDiscoverLoading(false);
-                          }).catch(() => setDiscoverLoading(false));
-                        }}
-                        style={{
-                          fontSize: 'var(--text-xs)',
-                          fontWeight: 'var(--font-weight-medium)',
-                          color: 'var(--text-primary)',
-                          backgroundColor: 'var(--bg-surface)',
-                          border: '1px solid var(--border-primary)',
-                          borderRadius: 'var(--radius-lg)',
-                          padding: 'var(--space-0.5) var(--space-2)',
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        #{trend.query}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {/* Discover Cards */}
-              <div className="discover-grid">
-                {discoverItems.map((item, i) => (
-                  <DiscoverCard key={`discover-${item.id || item.slug || i}`} item={item} index={i} />
-                ))}
-              </div>
-              <div id="discover-sentinel" style={{ height: '1px', width: '1px', opacity: 0 }} />
-              {!discoverHasMore && (
-                <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-8)', color: 'var(--text-muted)' }}>
-                  No more stories to discover.
-                </div>
-              )}
-            </>
-          )}
+        {/* Refresh Feed & Discover Link */}
+        <section style={{ marginBottom: 'var(--space-8)', display: 'flex', justifyContent: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => {
+              fetch('/api/v1/feeds/highlights').then(r => r.json()).then(d => { if (Array.isArray(d?.items) && d.items.length > 0) setHighlights(d.items); }).catch(() => {});
+              fetch('/api/v1/discover?region=' + discoverRegion + '&limit=12').then(r => r.json()).then(d => { if (Array.isArray(d?.items) && d.items.length > 0) setDiscoverItems(d.items); }).catch(() => {});
+            }}
+            style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
+          >
+            ? Refresh Feed
+          </button>
+          <Link to="/discover" style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-primary)', background: 'rgba(229,9,20,0.12)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, textDecoration: 'none' }}>
+            Open Full Discover ?
+          </Link>
         </section>
-
-        {featured && featured.length > 0 && (
-          <section className="tr-hero-banner" style={{ marginBottom: 'var(--space-10)' }}>
-            <Link to={`/articles/${featured[0].slug}`} style={{ display: 'block', textDecoration: 'none' }}>
-              <img
-                src={getBestImage(featured[0])}
-                alt={featured[0].title}
-                loading="eager"
-                referrerPolicy="no-referrer"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(0); }}
-              />
-              <div className="hero-overlay">
-                <span className="hero-category">{typeof featured[0].category === 'string' ? featured[0].category : featured[0].category?.name}</span>
-                <h1 className="hero-headline">{featured[0].title}</h1>
-              </div>
-            </Link>
-          </section>
-        )}
 
         {/* 3. 4-Card Featured Strip (.tr-grid-4) */}
         {featured && featured.slice(1, 5).length > 0 && (
