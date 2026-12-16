@@ -2125,20 +2125,22 @@ app.get('/api/v1/games', async (req, res) => {
 
     try {
       const [igdbResult, rawgResult] = await Promise.allSettled([
-        fetchGamesFromIGDB(query, limitNum * 2, offset),
+        fetchIGDBGames({ search: query, limit: limitNum * 2, offset }),
         fetchRAWGGames({ page: pageNum, pageSize: limitNum, search: typeof search === 'string' ? search : undefined }),
       ]);
 
       if (igdbResult.status === 'fulfilled') {
-        const igdbGames = igdbResult.value.map((g: IGDBGame) => ({
+        const igdbGames = igdbResult.value.map((g: any) => ({
           id: `igdb-${g.id}`,
           slug: g.slug,
           title: g.name,
-          excerpt: g.summary ? g.summary.slice(0, 160) : '',
-          coverImageUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : undefined,
-          releaseDate: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
-          rating: g.total_rating ?? g.aggregated_rating ?? undefined,
+          excerpt: g.description ? g.description.slice(0, 160) : '',
+          coverImageUrl: g.coverImageUrl || undefined,
+          releaseDate: g.releaseDate,
+          rating: g.rating ?? g.aggregatedRating ?? undefined,
           source: 'IGDB',
+          genres: g.genres || [],
+          platforms: g.platforms || [],
         }));
         allGames.push(...igdbGames);
       }
@@ -2149,11 +2151,12 @@ app.get('/api/v1/games', async (req, res) => {
           slug: g.slug,
           title: g.name,
           excerpt: g.description ? g.description.slice(0, 160) : '',
-          coverImageUrl: g.background_image || undefined,
-          releaseDate: g.released || null,
-          // RAWG uses 0-5 scale; convert to 100-point for consistent display
+          coverImageUrl: g.coverImageUrl || undefined,
+          releaseDate: g.releaseDate,
           rating: g.rating ? Math.round((g.rating / 5) * 100) : undefined,
           source: 'RAWG',
+          genres: g.genres || [],
+          platforms: g.platforms || [],
         }));
         allGames.push(...rawgGames);
       }
@@ -2173,15 +2176,26 @@ app.get('/api/v1/games', async (req, res) => {
 
     // Filter by platform if specified
     let filtered = dedupedGames;
-    if (platform && typeof platform === 'string') {
-      // Platform filtering would need IGDB/RAWG platform data; for now skip
-      console.warn('Platform filter not yet implemented for merged catalog');
+    if (platform && typeof platform === 'string' && platform !== 'all') {
+      filtered = dedupedGames.filter((g) =>
+        g.platforms && g.platforms.some((p: string) => p.toLowerCase().includes(platform.toLowerCase()))
+      );
     }
 
     // Filter by genre if specified
-    if (genre && typeof genre === 'string') {
-      // Genre filtering would need IGDB/RAWG genre data; for now skip
-      console.warn('Genre filter not yet implemented for merged catalog');
+    if (genre && typeof genre === 'string' && genre !== 'all') {
+      filtered = dedupedGames.filter((g) =>
+        g.genres && g.genres.some((gen: string) => gen.toLowerCase().includes(genre.toLowerCase()))
+      );
+    }
+
+    // Filter by search if specified
+    if (search && typeof search === 'string') {
+      const s = search.toLowerCase();
+      filtered = filtered.filter((g) =>
+        (g.title && g.title.toLowerCase().includes(s)) ||
+        (g.excerpt && g.excerpt.toLowerCase().includes(s))
+      );
     }
 
     const paginated = filtered.slice(offset, offset + limitNum);
@@ -2190,12 +2204,14 @@ app.get('/api/v1/games', async (req, res) => {
       data: paginated.map((g: any) => ({
         id: g.id,
         slug: g.slug,
-        title: g.title,
-        excerpt: g.excerpt,
-        coverImageUrl: g.coverImageUrl || deterministicLocalImage(g.slug || g.title, IGDB_LOCAL_IMAGES),
-        releaseDate: g.releaseDate,
+        title: g.title || 'Untitled Game',
+        excerpt: g.excerpt || '',
+        coverImageUrl: g.coverImageUrl || `/igdb-images/${deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES)}`,
+        releaseDate: g.releaseDate || null,
         rating: g.rating,
         source: g.source,
+        genres: g.genres || [],
+        platforms: g.platforms || [],
       })),
       meta: { page: pageNum, limit: limitNum, total: filtered.length, totalPages: Math.ceil(filtered.length / limitNum), hasMore: offset + limitNum < filtered.length },
     });
@@ -2217,9 +2233,11 @@ app.get('/api/v1/games', async (req, res) => {
         slug: g.slug || slugify(g.title || ''),
         title: g.title || 'Untitled Game',
         excerpt: g.excerpt || g.summary || '',
-        coverImageUrl: g.coverImageUrl || g.imageUrl || deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES),
+        coverImageUrl: g.coverImageUrl || g.imageUrl || `/igdb-images/${deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES)}`,
         releaseDate: g.publishedAt || g.first_release_date || null,
         rating: g.rating ?? g.total_rating ?? g.aggregated_rating ?? undefined,
+        genres: g.genres || [],
+        platforms: g.platforms || [],
       })),
       meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum), hasMore: offset + limitNum < total },
     });

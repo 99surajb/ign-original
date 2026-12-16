@@ -51,7 +51,7 @@ function App() {
                         <Route path="/tv/:slug" element={<MediaDetailPage />} />
                         <Route path="/esports/:slug" element={<MediaDetailPage />} />
                         <Route path="/games" element={<GamesDirectoryPage />} />
-            <Route path="/games/:slug" element={<GameDetailPage />} />
+                        <Route path="/games/:slug" element={<MediaDetailPage />} />
             <Route path="/articles/:slug" element={<ArticleDetailPage />} />
             <Route path="/reviews/:slug" element={<ArticleDetailPage />} />
             <Route path="/videos" element={<VideosPage />} />

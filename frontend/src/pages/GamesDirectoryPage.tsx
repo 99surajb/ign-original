@@ -9,6 +9,24 @@ import { LoadingSpinner, ErrorState } from '@/components';
 const PLATFORMS = ['PC', 'PlayStation 5', 'Xbox Series X|S', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'];
 const GENRES = ['Action', 'Adventure', 'RPG', 'Shooter', 'Strategy', 'Sports', 'Racing', 'Indie'];
 
+const IGDB_LOCAL_IMAGES = [
+  'igdb_01.jpg', 'igdb_02.jpg', 'igdb_03.jpg', 'igdb_04.jpg', 'igdb_05.jpg',
+  'igdb_06.jpg', 'igdb_07.jpg', 'igdb_08.jpg', 'igdb_09.jpg', 'igdb_10.jpg',
+  'igdb_11.jpg', 'igdb_12.jpg', 'igdb_13.jpg', 'igdb_14.jpg', 'igdb_15.jpg',
+  'igdb_16.jpg', 'igdb_17.jpg', 'igdb_18.jpg', 'igdb_19.jpg', 'igdb_20.jpg',
+];
+
+function deterministicLocalImage(slugOrTitle: string | undefined, catalog: string[]): string {
+  if (!catalog.length) return 'igdb_01.jpg';
+  const input = (slugOrTitle || 'default');
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = ((hash << 5) - hash + input.charCodeAt(i)) | 0;
+  }
+  const idx = Math.abs(hash) % catalog.length;
+  return catalog[idx];
+}
+
 interface GamesDirectoryPageProps {
   searchParams?: { [key: string]: string | string[] | undefined };
 }
@@ -209,28 +227,23 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
                   justifyContent: 'center',
                 }}
               >
-                {game.coverImageUrl || game.imageUrl ? (
+                {game.coverImageUrl ? (
                   <img
-                    src={game.coverImageUrl || game.imageUrl}
+                    src={game.coverImageUrl}
+                    alt={game.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    loading="lazy"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = `/igdb-images/${deterministicLocalImage(game.title || '', [])}`;
+                    }}
+                  />
+                ) : (
+                  <img
+                    src={`/igdb-images/${deterministicLocalImage(game.title || '', [])}`}
                     alt={game.title}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     loading="lazy"
                   />
-                ) : (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: 'var(--space-2)',
-                      left: 'var(--space-2)',
-                      backgroundColor: 'rgba(10, 10, 15, 0.8)',
-                      color: '#ffffff',
-                      fontSize: 'var(--text-xs)',
-                      padding: 'var(--space-0) var(--space-1.5)',
-                      borderRadius: 'var(--radius-md)',
-                    }}
-                  >
-                    COVER
-                  </span>
                 )}
               </div>
               <div style={{ padding: 'var(--space-3)', flex: 1, display: 'flex', flexDirection: 'column' }}>
