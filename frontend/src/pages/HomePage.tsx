@@ -280,8 +280,8 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const { featured, latestNews, reviews, trailers, popularStories, topStories, upcomingGames, popularGames, mostAnticipated } = data;
   const trailersList = Array.isArray(trailers) ? trailers : [];
   const reviewsList = Array.isArray(reviews) ? reviews : [];
-  const topStoriesList = Array.isArray(topStories) ? topStories : [];
-  const latestNewsList = Array.isArray(latestNews) ? latestNews : [];
+  const topStoriesList = highlights.length > 0 ? highlights.slice(0, 4) : (Array.isArray(topStories) ? topStories : []);
+  const latestNewsList = highlights.length > 4 ? highlights.slice(4, 12) : (Array.isArray(latestNews) ? latestNews : []);
   const upcomingGamesList = Array.isArray(upcomingGames) ? upcomingGames : [];
   const popularGamesList = Array.isArray(popularGames) ? popularGames : [];
   const mostAnticipatedList = Array.isArray(mostAnticipated) ? mostAnticipated : [];
