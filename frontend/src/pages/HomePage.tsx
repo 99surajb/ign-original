@@ -481,16 +481,16 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: 240, behavior: 'smooth' })} style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer' }}>›</button>
                   </div>
                 </div>
-                <div id="hype-strip" style={{ display: 'flex', gap: 'var(--space-2)', overflowX: 'auto', scrollBehavior: 'smooth' }}>
+                <div id="hype-strip" style={{ display: 'flex', gap: 'var(--space-2)', overflowX: 'auto', scrollBehavior: 'smooth', maxWidth: '100%' }}>
                   {carouselGames.slice(0, 10).map((g: any, idx: number) => (
                     <Link
                       key={`hype-${g.slug || idx}`}
                       to={`/games/${g.slug}`}
-                      style={{ minWidth: '140px', flex: '0 0 auto', display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
+                      style={{ width: '130px', flex: '0 0 130px', display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
                     >
-                      <div style={{ aspectRatio: '16/9', background: '#111' }}>
+                      <div style={{ width: '130px', height: '74px', overflow: 'hidden', background: '#111' }}>
                         {g.coverImageUrl && (
-                          <img src={g.coverImageUrl} alt={g.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          <img src={g.coverImageUrl} alt={g.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                         )}
                       </div>
                       <div style={{ padding: '6px', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
