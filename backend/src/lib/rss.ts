@@ -143,7 +143,18 @@ function extractMetaImage(html: string): string | undefined {
   return undefined;
 }
 
-function decodeGoogleNewsUrl(googleUrl: string): string | undefined {
+import { googleNewsDecoder } from 'google-news-decoder';
+
+async function decodeGoogleNewsUrl(googleUrl: string): Promise<string | undefined> {
+  if (!googleUrl.includes('news.google.com')) return undefined;
+  try {
+    const res = await googleNewsDecoder(googleUrl);
+    if (res?.status && res.decodedUrl && !res.decodedUrl.includes('news.google.com')) {
+      return res.decodedUrl;
+    }
+  } catch {
+    // Fall back to base64 decode if RPC fails
+  }
   try {
     const m = /\/articles\/([^?]+)/.exec(googleUrl);
     if (!m) return undefined;
@@ -153,7 +164,7 @@ function decodeGoogleNewsUrl(googleUrl: string): string | undefined {
       return urlMatch[0];
     }
   } catch {
-    // Ignore decode errors for newer encrypted CBMi tokens
+    // Ignore decode errors
   }
   return undefined;
 }
@@ -182,7 +193,7 @@ async function extractImageUrl(
     return descImgMatch[1];
 
   // Try decoded Google News article URL first (gives the exact article's og:image)
-  const decodedUrl = decodeGoogleNewsUrl(itemLink);
+  const decodedUrl = await decodeGoogleNewsUrl(itemLink);
   const targetUrl = decodedUrl || sourceUrl;
 
   if (targetUrl && targetUrl.startsWith('http')) {
