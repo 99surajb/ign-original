@@ -3,6 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 
+function getYouTubeEmbedUrl(url?: string): string | null {
+  if (!url) return null;
+  const match =
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/.exec(url);
+  return match ? `https://www.youtube.com/embed/${match[1]}?autoplay=1&mute=1&rel=0` : null;
+}
+
 interface MediaDetail {
   id: string | number;
   slug: string;
@@ -322,6 +329,41 @@ export default function MediaDetailPage() {
               </>
             )}
           </div>
+
+          {/* Auto-playing muted YouTube trailer */}
+          {getYouTubeEmbedUrl(media.trailerUrl) && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: 'var(--text-xl)',
+                  fontWeight: 'var(--font-weight-extrabold)',
+                  color: 'var(--text-primary)',
+                  marginBottom: 'var(--space-3)',
+                }}
+              >
+                Official Trailer
+              </h2>
+              <div
+                style={{
+                  maxWidth: '560px',
+                  aspectRatio: '16 / 9',
+                  borderRadius: 'var(--radius-lg)',
+                  overflow: 'hidden',
+                  border: '1px solid var(--border-primary)',
+                  backgroundColor: '#000',
+                }}
+              >
+                <iframe
+                  src={getYouTubeEmbedUrl(media.trailerUrl)!}
+                  title={`${media.title} Trailer`}
+                  style={{ width: '100%', height: '100%', border: 0 }}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            </section>
+          )}
 
           {/* Synopsis */}
           <section style={{ marginBottom: 'var(--space-8)' }}>
