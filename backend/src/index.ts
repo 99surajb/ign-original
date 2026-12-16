@@ -2322,9 +2322,47 @@ app.get('/api/v1/games/:slug', async (req, res) => {
       return res.status(400).json({ error: 'invalid_request', message: 'Missing slug parameter.', code: 400 });
     }
 
-      const escapedSlug = apicalypseEscape(slug);
-    // Query live IGDB v4 API for this specific game
+    // Try RAWG FIRST — faster and more reliable than IGDB (no OAuth needed)
+    // RAWG search endpoint finds games by name/slug quickly
     try {
+      const rawgSearchRes = await fetchRAWGGames({ search: slug.replace(/-/g, ' '), page: 1, pageSize: 10 });
+      const rawgGame = rawgSearchRes.find((g: any) =>
+        g.slug === slug ||
+        slugify(g.title || '') === slug ||
+        g.title?.toLowerCase().includes(slug.replace(/-/g, ' '))
+      );
+      if (rawgGame) {
+        return res.json({
+          data: {
+            id: `rawg-${rawgGame.id}`,
+            title: rawgGame.title,
+            slug: rawgGame.slug,
+            excerpt: rawgGame.excerpt || '',
+            body: rawgGame.excerpt || '',
+            imageUrl: rawgGame.coverImageUrl,
+            backdropImageUrl: rawgGame.coverImageUrl,
+            publishedAt: rawgGame.releaseDate || null,
+            author: 'RAWG',
+            category: 'Gaming',
+            sourceName: 'RAWG',
+            sourceUrl: rawgGame.storeUrl,
+            score: rawgGame.rating ?? undefined,
+            coverImageUrl: rawgGame.coverImageUrl,
+            genres: rawgGame.genres || [],
+            platforms: rawgGame.platforms || [],
+            screenshots: [],
+            rating: rawgGame.rating ?? undefined,
+            videoId: null,
+          },
+        });
+      }
+    } catch (rawgErr: any) {
+      // RAWG unavailable, fall through to IGDB
+    }
+
+    // Fallback: try IGDB v4 API (slower, needs OAuth)
+    try {
+      const escapedSlug = apicalypseEscape(slug);
       const results = await igdbQuery(`fields name,slug,summary,storyline,first_release_date,total_rating,aggregated_rating,cover.image_id,screenshots.image_id,genres.name,platforms.name,videos.video_id; where slug = "${escapedSlug}"; limit 1;`);
       if (results && results.length > 0) {
         const g = results[0];
@@ -2364,40 +2402,7 @@ app.get('/api/v1/games/:slug', async (req, res) => {
         });
       }
     } catch (igdbErr: any) {
-      // IGDB unavailable, fall through to RAWG then scraped fallback
-    }
-
-    // Fallback: try RAWG API by fetching games and matching by slug locally
-    try {
-      const rawgRes = await fetchRAWGGames({ page: 1, pageSize: 20 });
-      const rawgGame = rawgRes.find((g: any) => g.slug === slug || slugify(g.title || '') === slug);
-      if (rawgGame) {
-        return res.json({
-          data: {
-            id: `rawg-${rawgGame.id}`,
-            title: rawgGame.title,
-            slug: rawgGame.slug,
-            excerpt: rawgGame.excerpt || '',
-            body: rawgGame.excerpt || '',
-            imageUrl: rawgGame.coverImageUrl,
-            backdropImageUrl: rawgGame.coverImageUrl,
-            publishedAt: rawgGame.releaseDate || null,
-            author: 'RAWG',
-            category: 'Gaming',
-            sourceName: 'RAWG',
-            sourceUrl: rawgGame.storeUrl,
-            score: rawgGame.rating ?? undefined,
-            coverImageUrl: rawgGame.coverImageUrl,
-            genres: rawgGame.genres || [],
-            platforms: rawgGame.platforms || [],
-            screenshots: [],
-            rating: rawgGame.rating ?? undefined,
-            videoId: null,
-          },
-        });
-      }
-    } catch (rawgErr: any) {
-      // RAWG unavailable, fall through to scraped fallback
+      // IGDB unavailable, fall through to scraped fallback
     }
 
     // Fallback: search scraped games by slug
@@ -2442,14 +2447,6 @@ app.get('/api/v1/games/:slug', async (req, res) => {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
 });
-
-
-// ============================================================
-
-// ============================================================================
-// UNIFIED PROVIDER ENDPOINTS (IGDB + RAWG + Giant Bomb + OpenCritic + CheapShark + TMDB + TVmaze + OMDb + AniList + Jikan-Edge + MangaDex + PandaScore)
-// ============================================================================
-
 app.get('/api/v1/movies', async (req, res) => {
   try {
     const { search, page = '1', limit = '20', with_original_language } = req.query;
