@@ -143,7 +143,6 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
         if (mounted) {
           setData(homepageData);
-        }
           setError(null);
           // Initialize active video with first trailer (no autoplay on initial load)
           const trailersList = Array.isArray(homepageData.trailers) ? homepageData.trailers : [];
