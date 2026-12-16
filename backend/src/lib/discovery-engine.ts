@@ -5,6 +5,7 @@
  */
 
 import { fetchFeed, RSSFeedSource } from './rss';
+import { fetchGNewsDiscover } from './gnews';
 
 // ============================================================================
 // Types
@@ -402,8 +403,28 @@ export async function discoverContent({
   const limitNum = Math.max(1, Math.min(100, limit));
   const offset = (pageNum - 1) * limitNum;
 
-  // Fetch Google News for all relevant categories in parallel
+  // Fetch GNews first when GNEWS_API_KEY is configured (provides real article images)
   let newsItems: DiscoveredItem[] = [];
+  if (process.env.GNEWS_API_KEY) {
+    const gnewsItems = await fetchGNewsDiscover({ region, category, limit: limitNum, search });
+    for (const g of gnewsItems) {
+      newsItems.push({
+        id: g.id,
+        slug: g.slug,
+        title: g.title,
+        excerpt: g.excerpt,
+        imageUrl: g.imageUrl,
+        category: g.category,
+        sourceName: g.sourceName,
+        sourceUrl: g.sourceUrl,
+        publishedAt: g.publishedAt,
+        region,
+        isTrending: g.isTrending,
+      });
+    }
+  }
+
+  // Fetch Google News for all relevant categories in parallel
   const categoriesToFetch =
     category && category !== 'all' ? [category] : Object.keys(CATEGORY_TOPICS);
 
