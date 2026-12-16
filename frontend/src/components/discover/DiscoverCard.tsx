@@ -5,7 +5,7 @@ interface DiscoverCardProps {
   index?: number;
 }
 
-export function DiscoverCard({ item, index = 0 }: DiscoverCardProps) {
+export function DiscoverCard({ item }: DiscoverCardProps) {
   const slug = item.slug || `item-${item.id}`;
   const imageUrl = item.imageUrl || item.coverImageUrl || item.thumbnail;
   const sourceDomain = item.sourceUrl
@@ -80,24 +80,28 @@ export function DiscoverCard({ item, index = 0 }: DiscoverCardProps) {
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = fallbackImage(index + 16);
+              const img = e.currentTarget as HTMLImageElement;
+              img.style.display = 'none';
             }}
           />
         ) : (
-          <img
-            src={fallbackImage(index + 16)}
-            alt={item.title}
+          <div
             style={{
               position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'linear-gradient(135deg, #1a1d24 0%, #111318 100%)',
+              color: 'var(--text-secondary)',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
             }}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-          />
+          >
+            {item.sourceName || item.category || 'News'}
+          </div>
         )}
         {item.isTrending && (
           <div
@@ -272,22 +276,6 @@ export function DiscoverCard({ item, index = 0 }: DiscoverCardProps) {
       </div>
     </article>
   );
-}
-
-const fallbackImages = [
-  '/scraped-images/img_01.jpg',
-  '/scraped-images/img_02.jpg',
-  '/scraped-images/img_03.jpg',
-  '/scraped-images/img_04.jpg',
-  '/scraped-images/img_05.jpg',
-  '/scraped-images/img_06.jpg',
-  '/scraped-images/img_07.jpg',
-  '/scraped-images/img_08.jpg',
-  '/scraped-images/img_09.jpg',
-];
-
-function fallbackImage(index: number): string {
-  return fallbackImages[index % fallbackImages.length];
 }
 
 function relativeTimeAgo(date: Date): string {

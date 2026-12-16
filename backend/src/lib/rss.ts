@@ -309,10 +309,6 @@ export async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
           imageUrl = `/api/v1/image-proxy?url=${encodeURIComponent(imageUrl)}`;
         }
 
-        if (!imageUrl || !imageUrl.startsWith('/api/v1/image-proxy')) {
-          imageUrl = deterministicIgnImage(slugify(title));
-        }
-
         const category = inferCategory(link, title);
         const itemImageUrl = imageUrl || undefined;
 
