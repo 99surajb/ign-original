@@ -65,3 +65,35 @@ feedsRouter.get('/api/v1/feeds/highlights', async (_req, res) => {
 
   return res.json({ items });
 });
+
+let cachedDeals: { items: any[]; expiresAt: number } | null = null;
+
+feedsRouter.get('/api/v1/feeds/deals', async (_req, res) => {
+  if (cachedDeals && Date.now() < cachedDeals.expiresAt) {
+    return res.json({ items: cachedDeals.items });
+  }
+  try {
+    const r = await fetch('https://www.cheapshark.com/api/1.0/deals?pageSize=8&onSale=1', {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return res.json({ items: [] });
+    const data: any = await r.json();
+    const items = Array.isArray(data)
+      ? data.map((d: any) => ({
+          id: `deal-${d.dealID}`,
+          title: d.title,
+          salePrice: d.salePrice,
+          normalPrice: d.normalPrice,
+          savings: Math.round(Number(d.savings) || 0),
+          thumb: d.thumb,
+          dealUrl: `https://www.cheapshark.com/redirect?dealID=${d.dealID}`,
+        }))
+      : [];
+    if (items.length > 0) {
+      cachedDeals = { items, expiresAt: Date.now() + 20 * 60 * 1000 };
+    }
+    return res.json({ items });
+  } catch {
+    return res.json({ items: [] });
+  }
+});
