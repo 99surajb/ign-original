@@ -97,3 +97,65 @@ feedsRouter.get('/api/v1/feeds/deals', async (_req, res) => {
     return res.json({ items: [] });
   }
 });
+
+feedsRouter.get('/api/v1/feeds/tvmaze', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) return res.status(400).json({ error: 'bad_request', message: 'q is required' });
+  try {
+    const r = await fetch(
+      `https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(q)}&embed=cast`,
+      { signal: AbortSignal.timeout(6000) }
+    );
+    if (!r.ok) return res.json({ data: null });
+    const show: any = await r.json();
+    const cast = Array.isArray(show?._embedded?.cast)
+      ? show._embedded.cast.slice(0, 12).map((c: any) => ({
+          name: c.person?.name,
+          character: c.character?.name,
+          image: c.person?.image?.medium || null,
+        }))
+      : [];
+    return res.json({
+      data: {
+        id: show.id,
+        name: show.name,
+        rating: show.rating?.average || null,
+        genres: show.genres || [],
+        image: show.image?.original || show.image?.medium || null,
+        summary: show.summary || '',
+        cast,
+      },
+    });
+  } catch {
+    return res.json({ data: null });
+  }
+});
+
+feedsRouter.get('/api/v1/feeds/anime', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  try {
+    const url = q
+      ? `https://jikan.lucashdo.com/v1/anime?q=${encodeURIComponent(q)}&page=${page}`
+      : `https://jikan.lucashdo.com/v1/top/anime?page=${page}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return res.json({ data: [], hasNextPage: false });
+    const json: any = await r.json();
+    const items = Array.isArray(json?.data)
+      ? json.data.map((a: any) => ({
+          malId: a.malId,
+          title: a.titleEnglish || a.title,
+          imageUrl: a.images?.medium || a.imageUrl || null,
+          score: a.score ?? null,
+          genres: Array.isArray(a.genres) ? a.genres.map((g: any) => g.name) : [],
+          url: a.url,
+        }))
+      : [];
+    return res.json({
+      data: items,
+      hasNextPage: Boolean(json?.meta?.pagination?.hasNextPage),
+    });
+  } catch {
+    return res.json({ data: [], hasNextPage: false });
+  }
+});
