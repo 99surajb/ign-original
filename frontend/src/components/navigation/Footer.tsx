@@ -40,6 +40,11 @@ export function Footer({ className }: FooterProps) {
               Independent gaming news, reviews, and guides. Built with an original editorial voice.
             </p>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '4px' }}>
+              <a href="https://discord.com" target="_blank" rel="noopener noreferrer" style={linkStyle}>Discord</a>
+              <a href="https://x.com" target="_blank" rel="noopener noreferrer" style={linkStyle}>X</a>
+              <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" style={linkStyle}>YouTube</a>
+              <a href="https://twitch.tv" target="_blank" rel="noopener noreferrer" style={linkStyle}>Twitch</a>
+              <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" style={linkStyle}>Instagram</a>
               <a href="/rss.xml" target="_blank" rel="noopener noreferrer" style={linkStyle}>RSS</a>
               <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" style={linkStyle}>Sitemap</a>
             </div>
