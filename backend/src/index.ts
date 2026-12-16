@@ -2204,7 +2204,8 @@ app.get('/api/v1/games', async (req, res) => {
       data: paginated.map((g: any) => ({
         id: g.id,
         slug: g.slug,
-        title: g.title || 'Untitled Game',
+        // Title: use providers.ts title, fallback to deriving from slug (e.g. "grand-theft-auto-v" → "Grand Theft Auto V")
+        title: g.title || g.name || (g.slug ? g.slug.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'Untitled Game'),
         excerpt: g.excerpt || '',
         coverImageUrl: g.coverImageUrl || `/igdb-images/${deterministicLocalImage(g.slug || g.title || '', IGDB_LOCAL_IMAGES)}`,
         releaseDate: g.releaseDate || null,
