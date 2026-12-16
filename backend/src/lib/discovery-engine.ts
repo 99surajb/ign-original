@@ -407,8 +407,9 @@ export async function discoverContent({
   let newsItems: DiscoveredItem[] = [];
   if (process.env.GNEWS_API_KEY) {
     const gnewsItems = await fetchGNewsDiscover({ region, category, limit: limitNum, search });
-    for (const g of gnewsItems) {
-      newsItems.push({
+    if (gnewsItems.length > 0) {
+      const trends = await fetchGoogleTrends(region);
+      const items: DiscoveredItem[] = gnewsItems.map((g) => ({
         id: g.id,
         slug: g.slug,
         title: g.title,
@@ -420,7 +421,17 @@ export async function discoverContent({
         publishedAt: g.publishedAt,
         region,
         isTrending: g.isTrending,
-      });
+      }));
+      return {
+        items: items.slice(offset, offset + limitNum),
+        trends,
+        region,
+        page: pageNum,
+        limit: limitNum,
+        total: items.length,
+        hasMore: offset + limitNum < items.length,
+        sourceHealth: getSourceHealth(),
+      };
     }
   }
 

@@ -44,6 +44,9 @@ const CATEGORY_MAP: Record<string, { category: string; q?: string }> = {
   lifestyle: { category: 'health' },
 };
 
+const gnewsCache = new Map<string, { items: GNewsArticle[]; expiresAt: number }>();
+const GNEWS_CACHE_TTL_MS = 25 * 60 * 1000;
+
 export async function fetchGNewsDiscover(options: {
   region?: string;
   category?: string;
@@ -56,6 +59,11 @@ export async function fetchGNewsDiscover(options: {
   const region = (options.region || 'IN').toUpperCase();
   const country = REGION_TO_COUNTRY[region] || 'in';
   const catKey = (options.category || 'all').toLowerCase();
+  const cacheKey = `${region}:${catKey}:${options.search || ''}`;
+  const cached = gnewsCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.items;
+  }
   const mapped = CATEGORY_MAP[catKey] || { category: 'general' };
   const max = Math.min(10, Math.max(1, options.limit || 10));
 
@@ -85,7 +93,7 @@ export async function fetchGNewsDiscover(options: {
     const data: any = await res.json();
     const articles: any[] = Array.isArray(data?.articles) ? data.articles : [];
 
-    return articles.map((a, idx) => {
+    const mappedItems = articles.map((a, idx) => {
       const slug = slugify(a.title || `gnews-${idx}`);
       return {
         id: `gnews-${slug}`,
@@ -101,6 +109,10 @@ export async function fetchGNewsDiscover(options: {
         isTrending: idx < 5,
       };
     });
+    if (mappedItems.length > 0) {
+      gnewsCache.set(cacheKey, { items: mappedItems, expiresAt: Date.now() + GNEWS_CACHE_TTL_MS });
+    }
+    return mappedItems;
   } catch {
     return [];
   }
