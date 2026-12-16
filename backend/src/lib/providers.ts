@@ -254,7 +254,12 @@ export async function fetchRAWGGames({
     page: String(page),
     page_size: String(pageSize),
   });
-  if (search) params.set('search', search);
+  if (search) {
+    params.set('search', search);
+  } else {
+    params.set('dates', '2025-01-01,2026-12-31');
+    params.set('ordering', '-added');
+  }
 
   const res = await fetchWithBackoff(`${RAWG_BASE_URL}/games?${params}`);
   if (!res.ok) return [];

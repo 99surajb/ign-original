@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { persistDiscoveredArticles } from '../lib/article-store';
 
 export const feedsRouter = Router();
 
@@ -61,6 +62,16 @@ feedsRouter.get('/api/v1/feeds/highlights', async (_req, res) => {
 
   if (items.length > 0) {
     cachedHighlights = { items, expiresAt: Date.now() + 20 * 60 * 1000 };
+    void persistDiscoveredArticles(items.map((i) => ({
+      slug: i.slug,
+      title: i.title,
+      excerpt: i.excerpt,
+      body: i.excerpt,
+      imageUrl: i.imageUrl,
+      sourceName: i.sourceName,
+      sourceUrl: i.sourceUrl,
+      publishedAt: i.publishedAt,
+    })));
   }
 
   return res.json({ items });
