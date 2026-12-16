@@ -376,13 +376,13 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
               </div>
             </div>
 
-            {trendingGames.length > 0 && (
+            {carouselGames.length > 0 && (
               <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-4)' }}>
                 <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
                   🎮 Trending Games Hype Index
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-2)' }}>
-                  {trendingGames.slice(0, 4).map((g: any, idx: number) => (
+                  {carouselGames.slice(0, 4).map((g: any, idx: number) => (
                     <Link
                       key={`hype-${g.slug || idx}`}
                       to={`/games/${g.slug}`}
