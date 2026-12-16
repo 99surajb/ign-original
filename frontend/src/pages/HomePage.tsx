@@ -67,6 +67,62 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [countdowns, setCountdowns] = useState<Map<string, string>>(new Map());
   const [visibleNewsCount, setVisibleNewsCount] = useState(8);
   const [newsFilter, setNewsFilter] = useState('All');
+  const [tabItems, setTabItems] = useState<any[]>([]);
+
+  useEffect(() => {
+    const f = newsFilter.toLowerCase();
+    if (f === 'gaming') {
+      fetch('/api/v1/games?limit=6')
+        .then((r) => r.json())
+        .then((d) => {
+          const items = (d?.data || []).map((g: any) => ({
+            id: g.id || g.slug,
+            slug: g.slug,
+            title: g.title,
+            excerpt: g.excerpt || `${g.genres?.join(', ') || 'Gaming'} • Rating: ${g.rating || 'N/A'}`,
+            imageUrl: g.coverImageUrl,
+            category: 'GAMING',
+            publishedAt: g.releaseDate || new Date().toISOString(),
+          }));
+          setTabItems(items);
+        })
+        .catch(() => setTabItems([]));
+    } else if (f === 'reviews') {
+      fetch('/api/v1/feeds/deals')
+        .then((r) => r.json())
+        .then((d) => {
+          const items = (d?.items || []).map((x: any) => ({
+            id: x.id,
+            slug: x.id,
+            title: `${x.title} — $${x.salePrice} (${x.savings}% OFF)`,
+            excerpt: `Was $${x.normalPrice}, now $${x.salePrice}`,
+            imageUrl: x.thumb,
+            category: 'REVIEWS',
+            publishedAt: new Date().toISOString(),
+          }));
+          setTabItems(items);
+        })
+        .catch(() => setTabItems([]));
+    } else if (f === 'movies') {
+      fetch('/api/v1/feeds/anime')
+        .then((r) => r.json())
+        .then((d) => {
+          const items = (d?.data || []).slice(0, 6).map((a: any) => ({
+            id: a.malId,
+            slug: `anime-${a.malId}`,
+            title: a.title,
+            excerpt: (a.genres || []).join(', '),
+            imageUrl: a.imageUrl,
+            category: 'MOVIES',
+            publishedAt: new Date().toISOString(),
+          }));
+          setTabItems(items);
+        })
+        .catch(() => setTabItems([]));
+    } else {
+      setTabItems([]);
+    }
+  }, [newsFilter]);
   const [carouselGames, setCarouselGames] = useState<any[]>([]);
   const [carouselMovies, setCarouselMovies] = useState<any[]>([]);
   const [carouselAnime, setCarouselAnime] = useState<any[]>([]);
@@ -252,7 +308,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         prev
           ? {
               ...prev,
-              popularStories: discoverItems.slice(0, 5),
+              popularStories: highlights.slice(0, 5),
             }
           : prev
       );
