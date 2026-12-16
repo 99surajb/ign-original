@@ -17,7 +17,9 @@ services:
       retries: 5
 
   backend:
-    image: node:22-alpine
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: ign-original-backend
     profiles: ["dev"]
     working_dir: /app
@@ -40,12 +42,14 @@ services:
     container_name: ign-original-frontend
     profiles: ["dev"]
     working_dir: /app
-    command: sh -c "npm run dev --workspace=frontend -- --host 0.0.0.0"
+    command: sh -c "if [ ! -d node_modules/vite ]; then npm ci --workspace=frontend --include-workspace-root --ignore-scripts; fi && npm run dev --workspace=frontend -- --host 0.0.0.0"
     ports:
       - "5173:5173"
     volumes:
       - .:/app
       - /app/node_modules
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:3000
     depends_on:
       - backend
 

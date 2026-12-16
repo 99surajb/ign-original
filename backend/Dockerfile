@@ -4,8 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json ./backend/package.json
 
-RUN apk add --no-cache python3 make g++ \
-  && npm ci --workspace=backend --include-workspace-root
+RUN npm ci --workspace=backend --include-workspace-root --ignore-scripts
 
 COPY backend ./backend
 
