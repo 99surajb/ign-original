@@ -4,6 +4,27 @@
 - **Agent:** Antigravity
 - **Date:** 2026-12-16
 - **Branch:** main
+- **Phase:** Phase 5 — Production Hardening (Rate Limiting, Security Headers & Dockerfile)
+
+### What Was Done
+- Added `backend/src/middleware/rate-limit.ts` (`createRateLimiter` + `securityHeaders`) and mounted both in `backend/src/index.ts` (`/api/` rate limit: 180 req/min).
+- Added `backend/src/middleware/rate-limit.test.ts` verifying security headers and HTTP 429 rate-limit enforcement.
+- Added `backend/Dockerfile` for containerized backend runs.
+
+### Checks Run
+- `npm run test --workspace=backend`: **PASS (20/20 tests — 17 encryption + 2 SEO + 1 rate-limit)**
+- `npm run test --workspace=frontend`: **PASS (1/1 test)**
+- `npm run typecheck --workspace=frontend`: **PASS (0 errors)**
+
+### Next Steps
+- Optional: Add `frontend/Dockerfile` + nginx config if deploying frontend via Docker, and clear remaining `backend` `tsc --noEmit` errors in `backend/src/index.ts`.
+
+---
+
+## Agent & Commit (Previous)
+- **Agent:** Antigravity
+- **Date:** 2026-12-16
+- **Branch:** main
 - **Phase:** Phase 4 — Automated API & Frontend Test Suite
 
 ### What Was Done

@@ -31,6 +31,7 @@ import { fetchAndStoreRSSArticles } from './lib/rss';
 import { persistDiscoveredArticles, findPersistedArticleBySlug } from './lib/article-store';
 import { seoRouter } from './routes/seo';
 import { startAutonomousScheduler } from './lib/scheduler';
+import { createRateLimiter, securityHeaders } from './middleware/rate-limit';
 import {
   discoverContent,
   fetchGoogleTrends,
@@ -877,6 +878,8 @@ async function requireAdmin(req: express.Request, res: express.Response, next: e
 
 // Middleware
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173', credentials: true }));
+app.use(securityHeaders);
+app.use('/api/', createRateLimiter({ windowMs: 60_000, max: 180 }));
 app.use(express.json());
 app.use('/scraped-images', express.static(path.resolve('public/scraped-images')));
 app.use('/igdb-images', express.static('D:/scraped_sites/igdb-everything/images'));
