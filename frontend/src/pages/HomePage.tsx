@@ -638,23 +638,6 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           )}
         </section>
 
-        {/* Refresh Feed & Discover Link */}
-        <section style={{ marginBottom: 'var(--space-8)', display: 'flex', justifyContent: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => {
-              fetch('/api/v1/feeds/highlights').then(r => r.json()).then(d => { if (Array.isArray(d?.items) && d.items.length > 0) setHighlights(d.items); }).catch(() => {});
-              fetch('/api/v1/discover?region=' + discoverRegion + '&limit=12').then(r => r.json()).then(d => { if (Array.isArray(d?.items) && d.items.length > 0) setDiscoverItems(d.items); }).catch(() => {});
-            }}
-            style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
-          >
-            ? Refresh Feed
-          </button>
-          <Link to="/discover" style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-primary)', background: 'rgba(229,9,20,0.12)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, textDecoration: 'none' }}>
-            Open Full Discover ?
-          </Link>
-        </section>
-
         {/* 3. 4-Card Featured Strip (.tr-grid-4) */}
         {featured && featured.slice(1, 5).length > 0 && (
           <section style={{ marginBottom: 'var(--space-10)' }}>
