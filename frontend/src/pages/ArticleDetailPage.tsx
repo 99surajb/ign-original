@@ -11,6 +11,31 @@ export default function ArticleDetailPage() {
   const [article, setArticle] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [aiPoints, setAiPoints] = useState<string[] | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleSummarize = async () => {
+    if (!article || aiLoading) return;
+    setAiLoading(true);
+    try {
+      const res = await fetch('/api/v1/ai/summarize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: article.title,
+          content: article.body || article.excerpt || '',
+          sourceName: article.sourceName || '',
+        }),
+      });
+      const data = await res.json();
+      setAiPoints(Array.isArray(data?.keyPoints) ? data.keyPoints : []);
+    } catch {
+      setAiPoints([article.excerpt || article.title]);
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -153,16 +178,81 @@ export default function ArticleDetailPage() {
         >
           {article.title}
         </h1>
-        <div style={{ display: 'flex', gap: 'var(--space-4)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-6)' }}>
-          <span>{typeof article.author === 'string' ? article.author : article.author?.displayName || 'Staff'}</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-6)' }}>
+          <span>{typeof article.author === 'string' ? article.author : article.author?.displayName || 'TORN RING Editorial'}</span>
           <span>•</span>
           <span>{formattedDate}</span>
-          {article.readingTimeMin && (
-            <>
-              <span>•</span>
-              <span>{article.readingTimeMin} min read</span>
-            </>
-          )}
+          <span>•</span>
+          <span>{article.readingTimeMin || Math.max(1, Math.ceil(((article.body || article.excerpt || '').split(/\s+/).length) / 200))} min read</span>
+          <button
+            type="button"
+            onClick={handleSummarize}
+            disabled={aiLoading}
+            style={{
+              marginLeft: 'auto',
+              padding: '6px 12px',
+              borderRadius: '999px',
+              border: '1px solid var(--color-primary)',
+              background: 'rgba(229, 9, 20, 0.12)',
+              color: 'var(--text-primary)',
+              fontSize: 'var(--text-xs)',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {aiLoading ? 'Summarizing...' : '✨ AI Key Points'}
+          </button>
+        </div>
+
+        {aiPoints && aiPoints.length > 0 && (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--color-primary)',
+              borderRadius: 'var(--radius-lg)',
+              padding: 'var(--space-4)',
+              marginBottom: 'var(--space-6)',
+            }}
+          >
+            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-2)' }}>
+              ✨ AI Key Takeaways
+            </div>
+            <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', lineHeight: 1.6 }}>
+              {aiPoints.map((pt, i) => (
+                <li key={i}>{pt}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-6)' }}>
+          <a
+            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(article.title)}&url=${encodeURIComponent(window.location.href)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', textDecoration: 'none' }}
+          >
+            Share on X
+          </a>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(`${article.title} ${window.location.href}`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', textDecoration: 'none' }}
+          >
+            WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(window.location.href);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            }}
+            style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', cursor: 'pointer' }}
+          >
+            {copied ? 'Copied!' : 'Copy Link'}
+          </button>
         </div>
         <div
           className="article-body"

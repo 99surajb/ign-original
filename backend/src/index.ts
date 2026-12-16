@@ -30,6 +30,7 @@ import {
 import { fetchAndStoreRSSArticles } from './lib/rss';
 import { persistDiscoveredArticles, findPersistedArticleBySlug } from './lib/article-store';
 import { seoRouter } from './routes/seo';
+import { aiRouter } from './routes/ai';
 import { startAutonomousScheduler } from './lib/scheduler';
 import { createRateLimiter, securityHeaders } from './middleware/rate-limit';
 import {
@@ -3484,6 +3485,7 @@ app.get('/api/v1/search', async (req, res) => {
 });
 
 app.use(seoRouter);
+app.use(aiRouter);
 
 // 404 handler
 app.use((_req, res) => {
