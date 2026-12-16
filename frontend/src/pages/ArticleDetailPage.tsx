@@ -12,8 +12,38 @@ export default function ArticleDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aiPoints, setAiPoints] = useState<string[] | null>(null);
+  const [aiEntities, setAiEntities] = useState<string[]>([]);
+  const [youtubeQuery, setYoutubeQuery] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [related, setRelated] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch('/api/v1/discover?limit=4')
+      .then((r) => r.json())
+      .then((d) => {
+        const items = Array.isArray(d?.items) ? d.items : [];
+        setRelated(items.filter((i: any) => i.slug !== slug).slice(0, 3));
+      })
+      .catch(() => {});
+  }, [slug]);
+
+  const toggleListen = () => {
+    if (!article || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const text = `${article.title}. ${String(article.body || article.excerpt || '').replace(/<[^>]+>/g, ' ')}`;
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+    setSpeaking(true);
+  };
 
   const handleSummarize = async () => {
     if (!article || aiLoading) return;
@@ -30,6 +60,8 @@ export default function ArticleDetailPage() {
       });
       const data = await res.json();
       setAiPoints(Array.isArray(data?.keyPoints) ? data.keyPoints : []);
+      setAiEntities(Array.isArray(data?.entities) ? data.entities : []);
+      setYoutubeQuery(typeof data?.youtubeQuery === 'string' ? data.youtubeQuery : null);
     } catch {
       setAiPoints([article.excerpt || article.title]);
     } finally {
@@ -186,10 +218,26 @@ export default function ArticleDetailPage() {
           <span>{article.readingTimeMin || Math.max(1, Math.ceil(((article.body || article.excerpt || '').split(/\s+/).length) / 200))} min read</span>
           <button
             type="button"
+            onClick={toggleListen}
+            style={{
+              marginLeft: 'auto',
+              padding: '6px 12px',
+              borderRadius: '999px',
+              border: '1px solid var(--border-primary)',
+              background: speaking ? 'rgba(229, 9, 20, 0.18)' : 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+              fontSize: 'var(--text-xs)',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {speaking ? '⏹ Stop' : '🔊 Listen'}
+          </button>
+          <button
+            type="button"
             onClick={handleSummarize}
             disabled={aiLoading}
             style={{
-              marginLeft: 'auto',
               padding: '6px 12px',
               borderRadius: '999px',
               border: '1px solid var(--color-primary)',
@@ -222,6 +270,32 @@ export default function ArticleDetailPage() {
                 <li key={i}>{pt}</li>
               ))}
             </ul>
+            {aiEntities.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: 'var(--space-3)' }}>
+                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>In This Story:</span>
+                {aiEntities.map((ent) => (
+                  <Link
+                    key={ent}
+                    to={`/search?q=${encodeURIComponent(ent)}`}
+                    style={{ padding: '2px 8px', borderRadius: '999px', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', textDecoration: 'none' }}
+                  >
+                    {ent}
+                  </Link>
+                ))}
+              </div>
+            )}
+            {youtubeQuery && (
+              <div style={{ marginTop: 'var(--space-3)' }}>
+                <a
+                  href={`https://www.youtube.com/results?search_query=${encodeURIComponent(youtubeQuery)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary)', fontWeight: 600, textDecoration: 'none' }}
+                >
+                  ▶ Watch Related Videos on YouTube →
+                </a>
+              </div>
+            )}
           </div>
         )}
 
@@ -241,6 +315,22 @@ export default function ArticleDetailPage() {
             style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', textDecoration: 'none' }}
           >
             WhatsApp
+          </a>
+          <a
+            href={`https://www.reddit.com/submit?url=${encodeURIComponent(window.location.href)}&title=${encodeURIComponent(article.title)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', textDecoration: 'none' }}
+          >
+            Reddit
+          </a>
+          <a
+            href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', textDecoration: 'none' }}
+          >
+            LinkedIn
           </a>
           <button
             type="button"
@@ -278,9 +368,33 @@ export default function ArticleDetailPage() {
                 fontWeight: 'var(--font-weight-semibold)',
               }}
             >
-              Source: {article.sourceName || 'IGN India'}
+              Source: {article.sourceName || 'Original Source'}
             </Link>
           </div>
+        )}
+
+        {related.length > 0 && (
+          <section style={{ marginTop: 'var(--space-10)', paddingTop: 'var(--space-6)', borderTop: '1px solid var(--border-primary)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+              More on This Story
+            </h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 'var(--space-4)' }}>
+              {related.map((r) => (
+                <Link
+                  key={r.slug}
+                  to={`/articles/${r.slug}`}
+                  style={{ display: 'block', padding: 'var(--space-3)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', textDecoration: 'none' }}
+                >
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
+                    {r.category || 'News'}
+                  </div>
+                  <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)', fontWeight: 600, lineHeight: 1.4 }}>
+                    {r.title}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
         )}
       </article>
     </AppShell>
