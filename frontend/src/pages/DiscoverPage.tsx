@@ -46,6 +46,13 @@ export default function DiscoverPage() {
   const [, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [widgets, setWidgets] = useState<WidgetData[]>([]);
+  const [trendingVideos, setTrendingVideos] = useState<any[]>([]);
+  const [trendingGames, setTrendingGames] = useState<any[]>([]);
+
+  useEffect(() => {
+    api.getVideos({ page: 1, limit: 4 }).then((r) => setTrendingVideos(r.data || [])).catch(() => {});
+    api.getGames({ limit: 5 }).then((r) => setTrendingGames(r.data || [])).catch(() => {});
+  }, []);
 
   const fetchDiscover = useCallback(
     async (newPage: number, append: boolean) => {
@@ -389,6 +396,63 @@ export default function DiscoverPage() {
                   </Link>
                 ))}
               </div>
+            </div>
+          </section>
+        )}
+
+        {/* Trending Videos & Clips */}
+        {trendingVideos.length > 0 && (
+          <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-8)' }}>
+            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
+              ▶ Trending Videos &amp; Clips
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'var(--space-4)' }}>
+              {trendingVideos.map((v: any, idx: number) => (
+                <Link
+                  key={`vid-${v.id || idx}`}
+                  to={`/videos/${v.id || v.slug || ''}`}
+                  style={{ display: 'block', borderRadius: 'var(--radius-lg)', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', textDecoration: 'none' }}
+                >
+                  <div style={{ position: 'relative', aspectRatio: '16/9', background: '#111' }}>
+                    {(v.posterImageUrl || v.thumbnailUrl) && (
+                      <img src={v.posterImageUrl || v.thumbnailUrl} alt={v.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    )}
+                  </div>
+                  <div style={{ padding: 'var(--space-3)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                    {v.title}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Trending Games & Hype Meter */}
+        {trendingGames.length > 0 && (
+          <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-8)' }}>
+            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
+              🎮 Trending Games &amp; Hype Meter
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-4)' }}>
+              {trendingGames.map((g: any, idx: number) => (
+                <Link
+                  key={`game-${g.slug || idx}`}
+                  to={`/games/${g.slug}`}
+                  style={{ display: 'block', borderRadius: 'var(--radius-lg)', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', textDecoration: 'none' }}
+                >
+                  <div style={{ aspectRatio: '16/9', background: '#111' }}>
+                    {g.coverImageUrl && (
+                      <img src={g.coverImageUrl} alt={g.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    )}
+                  </div>
+                  <div style={{ padding: 'var(--space-3)' }}>
+                    <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>{g.title}</div>
+                    {g.rating && (
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary)', fontWeight: 600 }}>🔥 Hype: {g.rating}%</div>
+                    )}
+                  </div>
+                </Link>
+              ))}
             </div>
           </section>
         )}
