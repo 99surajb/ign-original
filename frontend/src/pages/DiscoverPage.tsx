@@ -209,7 +209,7 @@ export default function DiscoverPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>Discover</h2>
               <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-primary)', backgroundColor: 'rgba(239,68,68,0.1)', padding: '2px 8px', borderRadius: 'var(--radius-md)' }}>
-                TORN RING Aggregated Feed
+                Google News &amp; Trends
               </span>
             </div>
             <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
