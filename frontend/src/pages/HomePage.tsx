@@ -76,6 +76,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   // Discover feed state
   const [discoverItems, setDiscoverItems] = useState<any[]>([]);
   const [discoverTrends, setDiscoverTrends] = useState<any[]>([]);
+  const [highlights, setHighlights] = useState<any[]>([]);
   const [discoverRegion, setDiscoverRegion] = useState('IN');
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverPage, setDiscoverPage] = useState(1);
@@ -240,17 +241,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
       .then((r) => r.json())
       .then((d) => {
         const items = Array.isArray(d?.items) ? d.items : [];
-        if (items.length > 0) {
-          setData((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  topStories: items.slice(0, 4),
-                  latestNews: items.slice(4, 10).length ? items.slice(4, 10) : items.slice(0, 6),
-                }
-              : prev
-          );
-        }
+        if (items.length > 0) setHighlights(items);
       })
       .catch(() => {});
   }, []);
