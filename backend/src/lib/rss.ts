@@ -18,6 +18,7 @@ export interface RSSFeedItem {
   coverImageUrl?: string;
   thumbnail?: string;
   category?: string;
+  sourceUrl?: string;
 }
 
 export interface RSSFeedSource {
@@ -155,10 +156,11 @@ async function extractImageUrl(
     try {
       const res = await fetch(sourceUrl, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
-          Accept: 'text/html,application/xhtml+xml',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
         },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(12000),
         redirect: 'follow',
       });
       if (res.ok) {
@@ -175,10 +177,11 @@ async function extractImageUrl(
   try {
     const res = await fetch(itemLink, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
-        Accept: 'text/html,application/xhtml+xml',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
       },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(12000),
       redirect: 'follow',
     });
     if (res.ok) {
@@ -323,6 +326,7 @@ export async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
           coverImageUrl: itemImageUrl,
           thumbnail: itemImageUrl,
           category,
+          sourceUrl,
         };
       })
     );

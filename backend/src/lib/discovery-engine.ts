@@ -202,10 +202,10 @@ async function fetchGoogleNewsFeed(
     const items = await fetchFeed(source);
 
     const results: DiscoveredItem[] = items.map((item) => {
-      const slug = slugify(`${item.title}-${item.link}`);
-      // Unwrap image-proxy wrapper to get direct URL — image-proxy only allows
-      // a few hosts (ign.com, ytimg.com), but Google News og:image comes from
-      // various news sites. Fetch images directly instead.
+      // Use clean slug based on title only (not Google News redirect URL)
+      // so it can match SQLite articles and be used in /articles/:slug routes
+      const cleanSlug = slugify(item.title);
+      // Unwrap image-proxy wrapper to get direct URL
       let directImageUrl: string | undefined = item.imageUrl;
       if (directImageUrl && directImageUrl.startsWith('/api/v1/image-proxy?url=')) {
         try {
@@ -214,14 +214,17 @@ async function fetchGoogleNewsFeed(
           directImageUrl = undefined;
         }
       }
+      // Use the original source URL from Google News <source url="..."> tag
+      // instead of the Google News redirect link, so clicking opens the real article
+      const realSourceUrl = item.sourceUrl || item.link;
       return {
-        id: `google-news-${slug}`,
-        slug,
+        id: `google-news-${cleanSlug}`,
+        slug: cleanSlug,
         title: item.title,
         summary: item.description || '',
         imageUrl: directImageUrl,
         sourceName: 'Google News',
-        sourceUrl: item.link,
+        sourceUrl: realSourceUrl,
         category: cat,
         subcategory: searchQuery || undefined,
         region,

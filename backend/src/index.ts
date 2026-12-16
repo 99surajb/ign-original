@@ -2364,7 +2364,40 @@ app.get('/api/v1/games/:slug', async (req, res) => {
         });
       }
     } catch (igdbErr: any) {
-      // IGDB unavailable, fall through to scraped fallback
+      // IGDB unavailable, fall through to RAWG then scraped fallback
+    }
+
+    // Fallback: try RAWG API by fetching games and matching by slug locally
+    try {
+      const rawgRes = await fetchRAWGGames({ page: 1, pageSize: 20 });
+      const rawgGame = rawgRes.find((g: any) => g.slug === slug || slugify(g.title || '') === slug);
+      if (rawgGame) {
+        return res.json({
+          data: {
+            id: `rawg-${rawgGame.id}`,
+            title: rawgGame.title,
+            slug: rawgGame.slug,
+            excerpt: rawgGame.excerpt || '',
+            body: rawgGame.excerpt || '',
+            imageUrl: rawgGame.coverImageUrl,
+            backdropImageUrl: rawgGame.coverImageUrl,
+            publishedAt: rawgGame.releaseDate || null,
+            author: 'RAWG',
+            category: 'Gaming',
+            sourceName: 'RAWG',
+            sourceUrl: rawgGame.storeUrl,
+            score: rawgGame.rating ?? undefined,
+            coverImageUrl: rawgGame.coverImageUrl,
+            genres: rawgGame.genres || [],
+            platforms: rawgGame.platforms || [],
+            screenshots: [],
+            rating: rawgGame.rating ?? undefined,
+            videoId: null,
+          },
+        });
+      }
+    } catch (rawgErr: any) {
+      // RAWG unavailable, fall through to scraped fallback
     }
 
     // Fallback: search scraped games by slug
@@ -2404,40 +2437,7 @@ app.get('/api/v1/games/:slug', async (req, res) => {
       });
     }
 
-    // Fallback to local content items
-    const [item] = await db.select()
-      .from(contentItems)
-      .where(eq(contentItems.slug, slug))
-      .limit(1);
-
-    if (!item) {
-      return res.status(404).json({ error: 'not_found', message: 'Game not found.', code: 404 });
-    }
-
-    res.json({
-      data: {
-        title: item.title,
-        slug: item.slug,
-        excerpt: item.excerpt,
-        body: item.body,
-        imageUrl: item.imageUrl || ensureImageUrl(item),
-        backdropImageUrl: item.imageUrl || ensureImageUrl(item),
-        publishedAt: item.publishedAt,
-        author: 'TORN RING Staff',
-        category: 'Gaming',
-        sourceName: 'IGN India',
-        sourceUrl: null,
-        score: item.readingTimeMin ? Math.min(item.readingTimeMin * 10, 100) : 80,
-        coverImageUrl: item.imageUrl || ensureImageUrl(item),
-        screenshots: [],
-        genres: [],
-        platforms: [],
-        first_release_date: item.publishedAt,
-        total_rating: item.readingTimeMin ? Math.min(item.readingTimeMin * 10, 100) : undefined,
-        aggregated_rating: item.readingTimeMin ? Math.min(item.readingTimeMin * 10, 100) : undefined,
-        video_id: null,
-      },
-    });
+    return res.status(404).json({ error: 'not_found', message: 'Game not found.', code: 404 });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
@@ -3338,6 +3338,38 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
       }
     } catch (discErr: any) {
       console.warn('Discovery cache lookup failed:', discErr.message);
+    }
+
+    // Final fallback: re-fetch discovery data with search to find this article
+    try {
+      const freshRes = await fetch(`http://localhost:3000/api/v1/discover?search=${encodeURIComponent(slug)}&limit=1`);
+      if (freshRes.ok) {
+        const freshData = await freshRes.json();
+        const freshItem = freshData.items?.[0];
+        if (freshItem) {
+          return res.json({
+            data: {
+              id: freshItem.id,
+              slug: freshItem.slug,
+              title: freshItem.title,
+              category: freshItem.category,
+              author: { displayName: freshItem.sourceName },
+              publishedAt: freshItem.publishedAt,
+              imageUrl: freshItem.imageUrl,
+              excerpt: freshItem.summary,
+              content: freshItem.summary,
+              score: null,
+              sourceName: freshItem.sourceName,
+              sourceUrl: freshItem.sourceUrl,
+              aiGenerated: false,
+              tags: [freshItem.category.toLowerCase()],
+              sourceType: 'discovery',
+            },
+          });
+        }
+      }
+    } catch (freshErr: any) {
+      console.warn('Fresh discovery lookup failed:', freshErr.message);
     }
 
     return res.status(404).json({ error: 'not_found', message: 'Article not found', code: 404 });
