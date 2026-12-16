@@ -37,6 +37,13 @@ function getBestImage(item: any): string | undefined {
   return item?.imageUrl || item?.coverImageUrl || item?.thumbnail || undefined;
 }
 
+// Convert RAWG 5-point rating to 100-point scale for consistent display
+function convertRating(rating: number | undefined): string | null {
+  if (!rating) return null;
+  const hundredPoint = Math.round((rating / 5) * 100);
+  return `${hundredPoint}`;
+}
+
 interface HomePageData {
   featured: any | null;
   latestNews: any[];
@@ -395,10 +402,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Trending Now</h2>
           </div>
           {carouselGames.length > 0 && (
-            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
-              <div className="tr-carousel-track">
-                {carouselGames.map((game: any) => (
-                  <article key={`carousel-game-${game.slug || game.id}`} className="tr-carousel-item" style={{ width: '220px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ position: 'relative', width: '100%', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track" style={{ display: 'flex', gap: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none', scrollSnapType: 'x mandatory', paddingBottom: 'var(--space-2)' }}>
+                {carouselGames.map((game) => (
+                  <article key={`carousel-game-${game.slug || game.id}`} style={{ width: '220px', flex: '0 0 auto', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                       {game.coverImageUrl ? (
                         <img
@@ -406,11 +413,14 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                           alt={game.title}
                           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
                           loading="lazy"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(0); }}
                         />
-                      ) : null}
+                      ) : (
+                        <img src={fallbackImage(0)} alt={game.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
                       {game.rating && (
                         <div style={{ position: 'absolute', bottom: '8px', right: '8px', backgroundColor: 'rgba(191,19,19,0.95)', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
-                          {Math.round(game.rating)}
+                          {convertRating(game.rating)}
                         </div>
                       )}
                     </div>
@@ -423,10 +433,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             </div>
           )}
           {carouselMovies.length > 0 && (
-            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
-              <div className="tr-carousel-track">
-                {carouselMovies.map((movie: any) => (
-                  <article key={`carousel-movie-${movie.externalId || movie.id}`} className="tr-carousel-item" style={{ width: '160px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ position: 'relative', width: '100%', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track" style={{ display: 'flex', gap: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none', scrollSnapType: 'x mandatory', paddingBottom: 'var(--space-2)' }}>
+                {carouselMovies.map((movie) => (
+                  <article key={`carousel-movie-${movie.externalId || movie.id}`} style={{ width: '160px', flex: '0 0 auto', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '150%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                       {movie.posterUrl ? (
                         <img
@@ -434,8 +444,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                           alt={movie.title}
                           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
                           loading="lazy"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(1); }}
                         />
-                      ) : null}
+                      ) : (
+                        <img src={fallbackImage(1)} alt={movie.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
                     </div>
                     <Link to={`/movies/${movie.slug || slugify(movie.title)}`} style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {movie.title}
@@ -446,10 +459,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             </div>
           )}
           {carouselAnime.length > 0 && (
-            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
-              <div className="tr-carousel-track">
-                {carouselAnime.map((anime: any) => (
-                  <article key={`carousel-anime-${anime.externalId || anime.id}`} className="tr-carousel-item" style={{ width: '160px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ position: 'relative', width: '100%', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track" style={{ display: 'flex', gap: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none', scrollSnapType: 'x mandatory', paddingBottom: 'var(--space-2)' }}>
+                {carouselAnime.map((anime) => (
+                  <article key={`carousel-anime-${anime.externalId || anime.id}`} style={{ width: '160px', flex: '0 0 auto', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '150%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                       {anime.posterUrl || anime.coverUrl ? (
                         <img
@@ -457,8 +470,11 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                           alt={anime.title}
                           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
                           loading="lazy"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(2); }}
                         />
-                      ) : null}
+                      ) : (
+                        <img src={fallbackImage(2)} alt={anime.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
                     </div>
                     <Link to={`/anime/${anime.slug || slugify(anime.title)}`} style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {anime.title}
@@ -469,10 +485,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             </div>
           )}
           {carouselEsports.length > 0 && (
-            <div className="tr-carousel" style={{ marginBottom: 'var(--space-6)' }}>
-              <div className="tr-carousel-track">
-                {carouselEsports.map((match: any) => (
-                  <article key={`carousel-esports-${match.id}`} className="tr-carousel-item" style={{ width: '200px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ position: 'relative', width: '100%', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track" style={{ display: 'flex', gap: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none', scrollSnapType: 'x mandatory', paddingBottom: 'var(--space-2)' }}>
+                {carouselEsports.map((match) => (
+                  <article key={`carousel-esports-${match.id}`} style={{ width: '200px', flex: '0 0 auto', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-2)', textAlign: 'center' }}>
                       <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-0.5)' }}>{match.league}</div>
                       <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginBottom: 'var(--space-0.5)', lineHeight: '1.2' }}>{match.team1} vs {match.team2}</div>
@@ -484,10 +500,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             </div>
           )}
           {carouselDeals.length > 0 && (
-            <div className="tr-carousel">
-              <div className="tr-carousel-track">
-                {carouselDeals.map((deal: any) => (
-                  <article key={`carousel-deal-${deal.id}`} className="tr-carousel-item" style={{ width: '180px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ position: 'relative', width: '100%', overflow: 'hidden', marginBottom: 'var(--space-6)' }}>
+              <div className="tr-carousel-track" style={{ display: 'flex', gap: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none', scrollSnapType: 'x mandatory', paddingBottom: 'var(--space-2)' }}>
+                {carouselDeals.map((deal) => (
+                  <article key={`carousel-deal-${deal.id}`} style={{ width: '180px', flex: '0 0 auto', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '133.33%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                       {deal.thumbnail ? (
                         <img
@@ -495,15 +511,18 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                           alt={deal.title}
                           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' }}
                           loading="lazy"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage(3); }}
                         />
-                      ) : null}
+                      ) : (
+                        <img src={fallbackImage(3)} alt={deal.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
                       <div style={{ position: 'absolute', top: '4px', right: '4px', backgroundColor: '#10b981', color: '#ffffff', fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', padding: '2px 6px', borderRadius: '4px' }}>
                         -{deal.discount}%
                       </div>
                     </div>
-                    <Link to={deal.url} style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    <a href={deal.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', marginTop: 'var(--space-0.5)', lineHeight: 'var(--text-sm-line-height)', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {deal.title}
-                    </Link>
+                    </a>
                     <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>${deal.price}</div>
                   </article>
                 ))}

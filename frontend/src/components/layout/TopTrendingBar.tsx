@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
 
 interface TickerItem {
@@ -9,6 +10,7 @@ interface TickerItem {
 
 export function TopTrendingBar() {
   const [tickerItems, setTickerItems] = useState<TickerItem[]>([]);
+  const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -34,6 +36,30 @@ export function TopTrendingBar() {
     };
   }, []);
 
+  // Resolve a click target for a ticker item
+  const resolveTickerLink = (item: TickerItem): string | null => {
+    const d = item.data || {};
+    switch (item.type) {
+      case 'esports':
+        return '/esports';
+      case 'deal':
+        // Prefer the store URL, fallback to /games
+        return d.storeUrl || d.url || '/games';
+      case 'headline':
+        return d.sourceUrl || `/articles/${d.slug || slugify(d.text)}` || null;
+      default:
+        return null;
+    }
+  };
+
+  const slugify = (text: string): string =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 120);
+
   // Duplicate items for seamless infinite marquee
   const displayItems = tickerItems.length > 0 ? [...tickerItems, ...tickerItems] : [];
 
@@ -55,15 +81,11 @@ export function TopTrendingBar() {
           display: 'flex',
           gap: 'var(--space-6)',
           padding: 'var(--space-3) var(--space-4)',
-          animation: tickerItems.length > 0 ? 'marquee 35s linear infinite' : 'none',
-          animationPlayStyle: 'running',
+          animation: tickerItems.length > 0 && !isPaused ? 'marquee 35s linear infinite' : 'none',
+          animationPlayState: isPaused ? 'paused' : 'running',
         }}
-        onMouseEnter={(e) => {
-          (e.currentTarget as HTMLElement).style.animationPlayState = 'paused';
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLElement).style.animationPlayState = 'running';
-        }}
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
       >
         {displayItems.map((item, idx) => {
           const colorMap: Record<string, string> = {
@@ -76,9 +98,11 @@ export function TopTrendingBar() {
             deal: '💰',
             headline: '📰',
           };
-          return (
+          const link = resolveTickerLink(item);
+          const isExternal = link && link.startsWith('http');
+
+          const pillContent = (
             <span
-              key={`ticker-${idx}`}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -92,10 +116,37 @@ export function TopTrendingBar() {
                 border: `1px solid ${colorMap[item.type] || 'var(--border-primary)'}`,
                 borderRadius: 'var(--radius-full)',
                 whiteSpace: 'nowrap',
+                cursor: link ? 'pointer' : 'default',
               }}
             >
               {iconMap[item.type]} {item.text}
             </span>
+          );
+
+          if (!link) return <span key={`ticker-${idx}`}>{pillContent}</span>;
+
+          if (isExternal) {
+            return (
+              <a
+                key={`ticker-${idx}`}
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none', display: 'contents' }}
+              >
+                {pillContent}
+              </a>
+            );
+          }
+
+          return (
+            <Link
+              key={`ticker-${idx}`}
+              to={link}
+              style={{ textDecoration: 'none', display: 'contents' }}
+            >
+              {pillContent}
+            </Link>
           );
         })}
       </div>

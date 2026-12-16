@@ -458,8 +458,34 @@ export async function discoverContent({
 // ============================================================================
 // Module-level health check
 // ============================================================================
-
 export async function runHealthCheck(): Promise<void> {
   await fetchGoogleNews('IN', 'news');
   await fetchGoogleTrends('IN');
+}
+
+// ============================================================================
+// Slug lookup across all discovery caches (for article detail resolution)
+// ============================================================================
+/**
+ * Find a discovered item by slug across all cached Google News results.
+ * Searches all region/category caches to resolve slugs that aren't in SQLite.
+ */
+export function findDiscoveredItemBySlug(slug: string): DiscoveredItem | null {
+  // Search Google News cache
+  for (const [key, cached] of googleNewsCache.entries()) {
+    const item = cached.items.find((i) => i.slug === slug);
+    if (item) return item;
+  }
+  return null;
+}
+
+/**
+ * Get all discovered items (for admin/debugging).
+ */
+export function getAllDiscoveredItems(): DiscoveredItem[] {
+  const all: DiscoveredItem[] = [];
+  for (const [, cached] of googleNewsCache.entries()) {
+    all.push(...cached.items);
+  }
+  return all;
 }

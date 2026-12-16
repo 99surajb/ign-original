@@ -18,6 +18,7 @@ import RegisterPage from './pages/RegisterPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminContentPage from './pages/AdminContentPage';
 import DiscoverPage from './pages/DiscoverPage';
+import MediaDetailPage from './pages/MediaDetailPage';
 import { useState } from 'react';
 
 function App() {
@@ -45,7 +46,11 @@ function App() {
             <Route path="/sports" element={<CategoryFeedPage />} />
             <Route path="/lifestyle" element={<CategoryFeedPage />} />
             <Route path="/discover" element={<DiscoverPage />} />
-            <Route path="/games" element={<GamesDirectoryPage />} />
+                        <Route path="/anime/:slug" element={<MediaDetailPage />} />
+                        <Route path="/movies/:slug" element={<MediaDetailPage />} />
+                        <Route path="/tv/:slug" element={<MediaDetailPage />} />
+                        <Route path="/esports/:slug" element={<MediaDetailPage />} />
+                        <Route path="/games" element={<GamesDirectoryPage />} />
             <Route path="/games/:slug" element={<GameDetailPage />} />
             <Route path="/articles/:slug" element={<ArticleDetailPage />} />
             <Route path="/reviews/:slug" element={<ArticleDetailPage />} />

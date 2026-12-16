@@ -2151,7 +2151,8 @@ app.get('/api/v1/games', async (req, res) => {
           excerpt: g.description ? g.description.slice(0, 160) : '',
           coverImageUrl: g.background_image || undefined,
           releaseDate: g.released || null,
-          rating: g.rating ?? undefined,
+          // RAWG uses 0-5 scale; convert to 100-point for consistent display
+          rating: g.rating ? Math.round((g.rating / 5) * 100) : undefined,
           source: 'RAWG',
         }));
         allGames.push(...rawgGames);
@@ -2556,6 +2557,206 @@ app.get('/api/v1/esports', async (_req, res) => {
     res.json({
       data: matches,
       meta: { page: 1, limit: 20, total: matches.length, totalPages: 1 },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+// ============================================================================
+// MEDIA DETAIL ROUTES — Anime/Movies/TV/Esports detail pages
+// ============================================================================
+
+app.get('/api/v1/anime/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    // Try AniList search by slug-like match
+    const [anilist, jikan] = await Promise.allSettled([
+      fetchAniListAnime({ search: slug, perPage: 5, page: 1 }),
+      fetchJikanTopAnime({ limit: 20, page: 1 }),
+    ]);
+
+    let anime: any = null;
+    if (anilist.status === 'fulfilled') {
+      anime = anilist.value.find((a: any) => a.slug === slug || slugify(a.title) === slug) || anilist.value[0];
+    }
+    if (!anime && jikan.status === 'fulfilled') {
+      anime = jikan.value.find((a: any) => a.slug === slug || slugify(a.title) === slug) || jikan.value[0];
+    }
+
+    if (!anime) {
+      return res.status(404).json({ error: 'not_found', message: 'Anime not found', code: 404 });
+    }
+
+    return res.json({
+      data: {
+        id: anime.id || anime.externalId,
+        slug: anime.slug || slugify(anime.title),
+        title: anime.title,
+        excerpt: anime.description?.slice(0, 200) || '',
+        body: anime.description || '',
+        category: 'Anime',
+        imageUrl: anime.posterUrl || anime.coverUrl,
+        backdropImageUrl: anime.coverUrl || anime.posterUrl,
+        publishedAt: anime.releaseDate || new Date().toISOString(),
+        author: 'AniList',
+        sourceName: 'AniList',
+        sourceUrl: anime.sourceUrl || undefined,
+        type: 'anime',
+        score: anime.score ?? null,
+        genres: anime.genres || [],
+        studios: anime.studios || [],
+        episodes: anime.episodes || null,
+        status: anime.status || 'Unknown',
+        trailerUrl: anime.trailerUrl || undefined,
+        related: [],
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/movies/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const [trending, discover] = await Promise.allSettled([
+      fetchTMMoviesTrending(),
+      fetchTMMoviesDiscover({ page: '1' }),
+    ]);
+
+    let movie: any = null;
+    const allMovies: any[] = [];
+    if (trending.status === 'fulfilled') allMovies.push(...trending.value);
+    if (discover.status === 'fulfilled') allMovies.push(...discover.value);
+
+    movie = allMovies.find((m: any) => m.slug === slug || slugify(m.title) === slug) || allMovies[0];
+
+    if (!movie) {
+      return res.status(404).json({ error: 'not_found', message: 'Movie not found', code: 404 });
+    }
+
+    // Try OMDb for detailed info
+    let omdbDetail: any = null;
+    try {
+      omdbDetail = await fetchOMDbDetails(movie.title);
+    } catch {}
+
+    return res.json({
+      data: {
+        id: movie.id || movie.externalId,
+        slug: movie.slug || slugify(movie.title),
+        title: movie.title,
+        excerpt: movie.overview?.slice(0, 200) || '',
+        body: movie.overview || '',
+        category: 'Movies',
+        imageUrl: movie.posterUrl,
+        backdropImageUrl: movie.backdropUrl || movie.posterUrl,
+        publishedAt: movie.releaseDate || new Date().toISOString(),
+        author: 'TMDB',
+        sourceName: 'TMDB',
+        sourceUrl: undefined,
+        type: 'movie',
+        score: movie.voteAverage ? Math.round((movie.voteAverage / 10) * 100) : null,
+        genres: omdbDetail?.genres || movie.genres || [],
+        runtime: omdbDetail?.runtime || null,
+        director: omdbDetail?.director || null,
+        cast: omdbDetail?.actors || null,
+        trailerUrl: undefined,
+        related: [],
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/tv/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const [tv] = await Promise.allSettled([fetchTMTVTrending()]);
+
+    let show: any = null;
+    if (tv.status === 'fulfilled') {
+      show = tv.value.find((s: any) => s.slug === slug || slugify(s.name) === slug) || tv.value[0];
+    }
+
+    if (!show) {
+      return res.status(404).json({ error: 'not_found', message: 'TV show not found', code: 404 });
+    }
+
+    return res.json({
+      data: {
+        id: show.id || show.externalId,
+        slug: show.slug || slugify(show.name),
+        title: show.name || show.title,
+        excerpt: show.overview?.slice(0, 200) || '',
+        body: show.overview || '',
+        category: 'TV',
+        imageUrl: show.posterUrl,
+        backdropImageUrl: show.backdropUrl || show.posterUrl,
+        publishedAt: show.firstAirDate || show.releaseDate || new Date().toISOString(),
+        author: 'TMDB',
+        sourceName: 'TMDB',
+        sourceUrl: undefined,
+        type: 'tv',
+        score: show.voteAverage ? Math.round((show.voteAverage / 10) * 100) : null,
+        genres: show.genres || [],
+        seasons: show.seasons || null,
+        episodes: show.episodes || null,
+        status: show.status || 'Unknown',
+        trailerUrl: undefined,
+        related: [],
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
+app.get('/api/v1/esports/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const [running, upcoming] = await Promise.allSettled([
+      fetchPandaScoreMatches({ type: 'running' }),
+      fetchPandaScoreMatches({ type: 'upcoming' }),
+    ]);
+
+    let match: any = null;
+    const allMatches: any[] = [];
+    if (running.status === 'fulfilled') allMatches.push(...running.value);
+    if (upcoming.status === 'fulfilled') allMatches.push(...upcoming.value);
+
+    match = allMatches.find((m: any) => m.slug === slug || slugify(`${m.team1}-${m.team2}`) === slug) || allMatches[0];
+
+    if (!match) {
+      return res.status(404).json({ error: 'not_found', message: 'Esports match not found', code: 404 });
+    }
+
+    return res.json({
+      data: {
+        id: match.id,
+        slug: match.slug || slugify(`${match.team1}-${match.team2}`),
+        title: `${match.team1} vs ${match.team2}`,
+        excerpt: `${match.league} — ${match.status}`,
+        body: `Esports match: ${match.team1} vs ${match.team2} in ${match.league}`,
+        category: 'Esports',
+        imageUrl: undefined,
+        backdropImageUrl: undefined,
+        publishedAt: match.startTime || new Date().toISOString(),
+        author: 'PandaScore',
+        sourceName: 'PandaScore',
+        sourceUrl: undefined,
+        type: 'esports',
+        score: null,
+        league: match.league,
+        team1: match.team1,
+        team2: match.team2,
+        status: match.status,
+        startTime: match.startTime,
+        trailerUrl: undefined,
+        related: [],
+      },
     });
   } catch (err: any) {
     res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
@@ -3087,8 +3288,37 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
           },
         });
       }
-    } catch (pgErr) {
+    } catch (pgErr: any) {
       console.warn('PostgreSQL query failed:', pgErr.message);
+    }
+
+    // Discovery cache fallback: search Google News cache for this slug
+    try {
+      const { findDiscoveredItemBySlug } = await import('./lib/discovery-engine');
+      const discovered = findDiscoveredItemBySlug(slug);
+      if (discovered) {
+        return res.json({
+          data: {
+            id: discovered.id,
+            slug: discovered.slug,
+            title: discovered.title,
+            category: discovered.category,
+            author: { displayName: discovered.sourceName },
+            publishedAt: discovered.publishedAt,
+            imageUrl: discovered.imageUrl,
+            excerpt: discovered.summary,
+            content: discovered.summary,
+            score: null,
+            sourceName: discovered.sourceName,
+            sourceUrl: discovered.sourceUrl,
+            aiGenerated: false,
+            tags: [discovered.category.toLowerCase()],
+            sourceType: 'discovery',
+          },
+        });
+      }
+    } catch (discErr: any) {
+      console.warn('Discovery cache lookup failed:', discErr.message);
     }
 
     return res.status(404).json({ error: 'not_found', message: 'Article not found', code: 404 });
