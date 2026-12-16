@@ -210,20 +210,21 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
       }
     }
 
-    // Load more discover pages
-    useEffect(() => {
-      if (discoverPage <= 1 || discoverPageLoading || !discoverHasMore) return;
-      api.getDiscover({ region: discoverRegion, page: discoverPage, limit: 10 }).then((res) => {
-        setDiscoverItems((prev) => [...prev, ...(res.value.items || [])]);
-        setDiscoverHasMore(!!res.value.hasMore);
-        setDiscoverPageLoading(false);
-      }).catch(() => setDiscoverPageLoading(false));
-    }, [discoverPage, discoverRegion, discoverHasMore, discoverPageLoading]);
     loadData();
     return () => {
       mounted = false;
     };
   }, []);
+
+  // Load more discover pages when user scrolls (IntersectionObserver updates discoverPage)
+  useEffect(() => {
+    if (discoverPage <= 1 || discoverPageLoading || !discoverHasMore) return;
+    api.getDiscover({ region: discoverRegion, page: discoverPage, limit: 10 }).then((res) => {
+      setDiscoverItems((prev) => [...prev, ...(res.value.items || [])]);
+      setDiscoverHasMore(!!res.value.hasMore);
+      setDiscoverPageLoading(false);
+    }).catch(() => setDiscoverPageLoading(false));
+  }, [discoverPage, discoverRegion, discoverHasMore, discoverPageLoading]);
 
   // Countdown ticker for mostAnticipated games
   useEffect(() => {
