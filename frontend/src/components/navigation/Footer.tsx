@@ -5,6 +5,21 @@ interface FooterProps {
   className?: string;
 }
 
+const linkStyle: React.CSSProperties = {
+  color: 'var(--text-muted)',
+  textDecoration: 'none',
+  fontSize: 'var(--text-xs)',
+};
+
+const headingStyle: React.CSSProperties = {
+  fontSize: 'var(--text-xs)',
+  fontWeight: 700,
+  color: 'var(--text-primary)',
+  textTransform: 'uppercase',
+  letterSpacing: '0.08em',
+  marginBottom: 'var(--space-3)',
+};
+
 export function Footer({ className }: FooterProps) {
   const currentYear = new Date().getFullYear();
 
@@ -18,60 +33,56 @@ export function Footer({ className }: FooterProps) {
       }}
     >
       <div className="footer-container" style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-8) var(--space-4)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-8)' }}>
-          <div className="footer-brand" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 'var(--space-8)' }}>
+          <div className="footer-brand" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <BrandLogo />
-            <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', lineHeight: 'var(--text-base-line-height)' }}>
-              Independent gaming news, reviews, and guides. Built with original editorial voice.
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+              Independent gaming news, reviews, and guides. Built with an original editorial voice.
             </p>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '4px' }}>
+              <a href="/rss.xml" target="_blank" rel="noopener noreferrer" style={linkStyle}>RSS</a>
+              <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" style={linkStyle}>Sitemap</a>
+            </div>
           </div>
 
-          <div className="footer-nav">
-            <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
-              Sections
-            </h4>
-            <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Home</Link>
-              <Link to="/gaming" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Gaming</Link>
-              <Link to="/anime" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Anime</Link>
-              <Link to="/esports" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Esports</Link>
-              <Link to="/tech" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Tech</Link>
-              <Link to="/reviews" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Reviews</Link>
-              <Link to="/videos" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Videos</Link>
-            </nav>
+          <div>
+            <h4 style={headingStyle}>Sections</h4>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <li><Link to="/" style={linkStyle}>Home</Link></li>
+              <li><Link to="/discover" style={linkStyle}>Discover</Link></li>
+              <li><Link to="/gaming" style={linkStyle}>Gaming</Link></li>
+              <li><Link to="/anime" style={linkStyle}>Anime</Link></li>
+              <li><Link to="/esports" style={linkStyle}>Esports</Link></li>
+              <li><Link to="/tech" style={linkStyle}>Tech</Link></li>
+              <li><Link to="/reviews" style={linkStyle}>Reviews</Link></li>
+              <li><Link to="/videos" style={linkStyle}>Videos</Link></li>
+              <li><Link to="/games" style={linkStyle}>Games</Link></li>
+            </ul>
           </div>
 
-          <div className="footer-legal">
-            <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
-              Company
-            </h4>
-            <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>About</Link>
-              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Editorial Policy</Link>
-              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Privacy</Link>
-              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Terms</Link>
-              <Link to="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 'var(--text-sm)' }}>Contact</Link>
-            </nav>
+          <div>
+            <h4 style={headingStyle}>Entertainment</h4>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <li><Link to="/movies" style={linkStyle}>Movies</Link></li>
+              <li><Link to="/tv" style={linkStyle}>TV</Link></li>
+              <li><Link to="/comics" style={linkStyle}>Comics</Link></li>
+              <li><Link to="/guides" style={linkStyle}>Guides</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 style={headingStyle}>Community</h4>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <li><Link to="/community" style={linkStyle}>Forums</Link></li>
+              <li><Link to="/esports" style={linkStyle}>Live Scores</Link></li>
+              <li><a href="/rss.xml" target="_blank" rel="noopener noreferrer" style={linkStyle}>RSS Feed</a></li>
+              <li><a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" style={linkStyle}>Site Map</a></li>
+            </ul>
           </div>
         </div>
 
-        <div
-          style={{
-            marginTop: 'var(--space-8)',
-            paddingTop: 'var(--space-6)',
-            borderTop: '1px solid var(--border-primary)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-2)',
-            alignItems: 'center',
-          }}
-        >
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-            &copy; {currentYear} TORN RING Gaming Media. All rights reserved.
-          </p>
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-            Original gaming news and entertainment website.
-          </p>
+        <div style={{ marginTop: 'var(--space-8)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border-primary)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', textAlign: 'center' }}>
+          © {currentYear} TORN RING Gaming Media. All rights reserved.
         </div>
       </div>
     </footer>
