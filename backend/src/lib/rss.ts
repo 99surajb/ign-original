@@ -143,6 +143,21 @@ function extractMetaImage(html: string): string | undefined {
   return undefined;
 }
 
+function decodeGoogleNewsUrl(googleUrl: string): string | undefined {
+  try {
+    const m = /\/articles\/([^?]+)/.exec(googleUrl);
+    if (!m) return undefined;
+    const raw = Buffer.from(m[1], 'base64').toString('latin1');
+    const urlMatch = /https?:\/\/[^\s"'<>\\]+/.exec(raw);
+    if (urlMatch && !urlMatch[0].includes('news.google.com')) {
+      return urlMatch[0];
+    }
+  } catch {
+    // Ignore decode errors for newer encrypted CBMi tokens
+  }
+  return undefined;
+}
+
 async function extractImageUrl(
   item: string,
   itemLink: string,
@@ -166,11 +181,13 @@ async function extractImageUrl(
   if (descImgMatch && descImgMatch[1].startsWith('http'))
     return descImgMatch[1];
 
-  // Try fetching og:image from the original source URL (Google News <source url="...">)
-  // This gives us the real article's image, not Google's cache placeholder.
-  if (sourceUrl && sourceUrl.startsWith('http')) {
+  // Try decoded Google News article URL first (gives the exact article's og:image)
+  const decodedUrl = decodeGoogleNewsUrl(itemLink);
+  const targetUrl = decodedUrl || sourceUrl;
+
+  if (targetUrl && targetUrl.startsWith('http')) {
     try {
-      const res = await fetch(sourceUrl, {
+      const res = await fetch(targetUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
