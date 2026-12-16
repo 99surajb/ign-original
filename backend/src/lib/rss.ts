@@ -129,12 +129,9 @@ function extractAttr(item: string, tag: string, attr: string): string | undefine
 async function extractImageUrl(
   item: string,
   itemLink: string,
+  sourceUrl?: string,
 ): Promise<string | undefined> {
-  // Skip og:image fetch for Google News redirect URLs — they're redirect wrappers
-  if (itemLink && itemLink.includes('news.google.com/rss/articles/')) {
-    return undefined;
-  }
-
+  // Try media:content first
   let img = extractAttr(item, 'media:content', 'url');
   if (img && img.startsWith('http')) return img;
 
@@ -152,13 +149,37 @@ async function extractImageUrl(
   if (descImgMatch && descImgMatch[1].startsWith('http'))
     return descImgMatch[1];
 
+  // Try fetching og:image from the original source URL (Google News <source url="...">)
+  // This gives us the real article's image, not Google's cache placeholder.
+  if (sourceUrl && sourceUrl.startsWith('http')) {
+    try {
+      const res = await fetch(sourceUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+        signal: AbortSignal.timeout(10000),
+        redirect: 'follow',
+      });
+      if (res.ok) {
+        const html = await res.text();
+        const ogMatch = /<meta[^>]+property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']/i.exec(html);
+        if (ogMatch && ogMatch[1].startsWith('http')) return ogMatch[1];
+      }
+    } catch {
+      // Source fetch failed — fall through to Google News redirect
+    }
+  }
+
+  // Fallback: follow Google News redirect (news.google.com/rss/articles/...)
   try {
     const res = await fetch(itemLink, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; TORN RING RSS fetcher/1.0)',
         Accept: 'text/html,application/xhtml+xml',
       },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(10000),
+      redirect: 'follow',
     });
     if (res.ok) {
       const html = await res.text();
@@ -166,7 +187,7 @@ async function extractImageUrl(
       if (ogMatch && ogMatch[1].startsWith('http')) return ogMatch[1];
     }
   } catch {
-    // og:image fetch failed — fall through
+    // og:image fetch failed — fall through to deterministic fallback
   }
 
   return undefined;
@@ -263,45 +284,54 @@ export async function fetchFeed(source: RSSFeedSource): Promise<RSSFeedItem[]> {
     }
     const xml = await res.text();
     const items = extractItems(xml);
+
+    // Process items in parallel for fast response — each item may fetch
+    // og:image from the original source URL (Google News <source url="...">)
+    const itemResults = await Promise.allSettled(
+      items.map(async (item) => {
+        const title = stripHtml(extractTag(item, 'title') || '');
+        const link = stripHtml(extractTag(item, 'link') || '');
+        const description = stripHtml(extractTag(item, 'description'));
+        const pubDate = extractTag(item, 'pubDate');
+        const guid = extractTag(item, 'guid') || link;
+
+        if (!title || !link) return null;
+
+        // Extract original source URL from Google News <source url="..."> tag
+        const sourceUrl = extractAttr(item, 'source', 'url');
+
+        let imageUrl = await extractImageUrl(item, link, sourceUrl);
+
+        if (imageUrl && imageUrl.startsWith('http')) {
+          imageUrl = `/api/v1/image-proxy?url=${encodeURIComponent(imageUrl)}`;
+        }
+
+        if (!imageUrl || !imageUrl.startsWith('/api/v1/image-proxy')) {
+          imageUrl = deterministicIgnImage(slugify(title));
+        }
+
+        const category = inferCategory(link, title);
+        const itemImageUrl = imageUrl || undefined;
+
+        return {
+          title,
+          link,
+          description,
+          pubDate,
+          guid,
+          imageUrl: itemImageUrl,
+          coverImageUrl: itemImageUrl,
+          thumbnail: itemImageUrl,
+          category,
+        };
+      })
+    );
+
     const results: RSSFeedItem[] = [];
-
-    const igdbFallback = await getIGDBCoverFallback();
-
-    for (const item of items) {
-      const title = stripHtml(extractTag(item, 'title') || '');
-      const link = stripHtml(extractTag(item, 'link') || '');
-      const description = stripHtml(extractTag(item, 'description'));
-      const pubDate = extractTag(item, 'pubDate');
-      const guid =
-        extractTag(item, 'guid') ||
-        link;
-
-      if (!title || !link) continue;
-
-      let imageUrl = await extractImageUrl(item, link);
-
-      if (imageUrl && imageUrl.startsWith('http')) {
-        imageUrl = `/api/v1/image-proxy?url=${encodeURIComponent(imageUrl)}`;
+    for (const result of itemResults) {
+      if (result.status === 'fulfilled' && result.value) {
+        results.push(result.value);
       }
-
-      if (!imageUrl || !imageUrl.startsWith('/api/v1/image-proxy')) {
-        imageUrl = deterministicIgnImage(slugify(title));
-      }
-
-      const category = inferCategory(link, title);
-      const itemImageUrl = imageUrl || undefined;
-
-      results.push({
-        title,
-        link,
-        description,
-        pubDate,
-        guid,
-        imageUrl: itemImageUrl,
-        coverImageUrl: itemImageUrl,
-        thumbnail: itemImageUrl,
-        category,
-      });
     }
 
     return results;

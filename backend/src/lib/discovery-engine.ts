@@ -203,12 +203,23 @@ async function fetchGoogleNewsFeed(
 
     const results: DiscoveredItem[] = items.map((item) => {
       const slug = slugify(`${item.title}-${item.link}`);
+      // Unwrap image-proxy wrapper to get direct URL — image-proxy only allows
+      // a few hosts (ign.com, ytimg.com), but Google News og:image comes from
+      // various news sites. Fetch images directly instead.
+      let directImageUrl: string | undefined = item.imageUrl;
+      if (directImageUrl && directImageUrl.startsWith('/api/v1/image-proxy?url=')) {
+        try {
+          directImageUrl = decodeURIComponent(directImageUrl.split('url=')[1]);
+        } catch {
+          directImageUrl = undefined;
+        }
+      }
       return {
         id: `google-news-${slug}`,
         slug,
         title: item.title,
         summary: item.description || '',
-        imageUrl: item.imageUrl,
+        imageUrl: directImageUrl,
         sourceName: 'Google News',
         sourceUrl: item.link,
         category: cat,
