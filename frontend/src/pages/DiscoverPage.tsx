@@ -204,27 +204,29 @@ export default function DiscoverPage() {
         </section>
 
         {/* Header: Region + Trends */}
-        <section className="discover-header" style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-8)' }}>
+        <section className="discover-header" style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-6)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>Discover</h2>
-              <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-primary)', backgroundColor: 'rgba(239,68,68,0.1)', padding: '2px 8px', borderRadius: 'var(--radius-md)' }}>
-                Google News &amp; Trends
-              </span>
+            <div>
+              <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-4xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', margin: 0 }}>
+                DISCOVER
+              </h1>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: '4px', letterSpacing: '0.04em' }}>
+                🔥 TRENDING NOW • LIVE GOOGLE NEWS &amp; TRENDS
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <div style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: '999px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
               {REGIONS.map((r) => (
                 <button
                   key={r.value}
                   onClick={() => handleRegionChange(r.value)}
                   style={{
                     fontSize: 'var(--text-xs)',
-                    fontWeight: 'var(--font-weight-medium)',
+                    fontWeight: 600,
                     color: discoverRegion === r.value ? '#ffffff' : 'var(--text-secondary)',
                     backgroundColor: discoverRegion === r.value ? 'var(--color-primary)' : 'transparent',
                     border: 'none',
-                    padding: 'var(--space-0.5) var(--space-2)',
-                    borderRadius: 'var(--radius-md)',
+                    padding: '6px 12px',
+                    borderRadius: '999px',
                     cursor: 'pointer',
                     textTransform: 'uppercase',
                     letterSpacing: '0.05em',
