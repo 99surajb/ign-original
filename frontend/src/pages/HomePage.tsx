@@ -235,6 +235,35 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
     return () => clearInterval(interval);
   }, [data?.mostAnticipated]);
 
+  useEffect(() => {
+    if (discoverItems.length > 0) {
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              topStories: discoverItems.slice(0, 4),
+              latestNews: discoverItems.slice(4, 12).length ? discoverItems.slice(4, 12) : discoverItems.slice(0, 6),
+              popularStories: discoverItems.slice(0, 5),
+            }
+          : prev
+      );
+    }
+  }, [discoverItems]);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      fetch(`/api/v1/discover?region=${discoverRegion}&limit=12`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d?.items) && d.items.length > 0) {
+            setDiscoverItems(d.items);
+          }
+        })
+        .catch(() => {});
+    }, 5 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [discoverRegion]);
+
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorState title="Error" description={error} />;
   if (!data) return <EmptyState title="No data" description="No data available" />;
