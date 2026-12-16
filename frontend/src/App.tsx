@@ -6,7 +6,6 @@ import { ProtectedRoute } from './components/navigation/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import CategoryFeedPage from './pages/CategoryFeedPage';
 import GamesDirectoryPage from './pages/GamesDirectoryPage';
-import GameDetailPage from './pages/GameDetailPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import VideosPage from './pages/VideosPage';
 import NotFoundPage from './pages/NotFoundPage';

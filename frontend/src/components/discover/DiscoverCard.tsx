@@ -46,11 +46,11 @@ export function DiscoverCard({ item, index = 0 }: DiscoverCardProps) {
         transition: 'all var(--transition-base)',
         cursor: 'pointer',
       }}
-      onMouseEnter={(e: React.MouseEvent) => {
+      onMouseEnter={(e: React.MouseEvent<HTMLElement>) => {
         e.currentTarget.style.transform = 'translateY(-2px)';
         e.currentTarget.style.borderColor = 'var(--color-primary)';
       }}
-      onMouseLeave={(e: React.MouseEvent) => {
+      onMouseLeave={(e: React.MouseEvent<HTMLElement>) => {
         e.currentTarget.style.transform = 'translateY(0)';
         e.currentTarget.style.borderColor = 'var(--border-primary)';
       }}

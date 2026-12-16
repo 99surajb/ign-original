@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '@/lib/api';
 
 interface TickerItem {
   type: 'esports' | 'deal' | 'headline';

@@ -17,7 +17,7 @@ import {
   videos,
   twitchAccounts,
 } from './db/schema';
-import { eq, desc, ilike, or, sql, and, SQL } from 'drizzle-orm';
+import { eq, desc, ilike, or, and } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   fetchGamesFromIGDB,
@@ -25,22 +25,19 @@ import {
   normalizeIGDBGame,
   IGDBGame,
   fetchIGDBVideos,
-  searchGamesFromIGDB,
-  fetchPopularityPrimitives,
   apicalypseEscape,
 } from './lib/igdb';
 import { fetchAndStoreRSSArticles } from './lib/rss';
+import { persistDiscoveredArticles } from './lib/article-store';
 import {
   discoverContent,
   fetchGoogleTrends,
   getSourceHealth,
-  updateSourceHealth,
 } from './lib/discovery-engine';
 import { fetchAndStoreYouTubeTrailers } from './lib/youtube-rss';
 import {
   fetchIGDBGames,
   fetchRAWGGames,
-  fetchGiantBombGames,
   fetchOpenCriticScores,
   fetchCheapSharkDeals,
   fetchTMMoviesTrending,
@@ -1796,6 +1793,7 @@ app.get('/api/v1/discover', async (req, res) => {
       limit: parseInt(String(limit), 10) || 20,
       search: typeof search === 'string' ? search : undefined,
     });
+    void persistDiscoveredArticles(result.items);
     res.json({
       items: result.items,
       trends: result.trends,
@@ -2218,6 +2216,10 @@ app.get('/api/v1/games', async (req, res) => {
     });
   } catch (err: any) {
     // Final fallback to scraped games only (never depends on PostgreSQL)
+    const { search, page = '1', limit = '20' } = req.query;
+    const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+    const limitNum = Math.min(50, Math.max(1, parseInt(String(limit), 10) || 20));
+    const offset = (pageNum - 1) * limitNum;
     let gamesList = scrapedGames;
     if (search && typeof search === 'string') {
       const s = search.toLowerCase();

@@ -9,13 +9,6 @@ import { LoadingSpinner, ErrorState } from '@/components';
 const PLATFORMS = ['PC', 'PlayStation 5', 'Xbox Series X|S', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'];
 const GENRES = ['Action', 'Adventure', 'RPG', 'Shooter', 'Strategy', 'Sports', 'Racing', 'Indie'];
 
-const IGDB_LOCAL_IMAGES = [
-  'igdb_01.jpg', 'igdb_02.jpg', 'igdb_03.jpg', 'igdb_04.jpg', 'igdb_05.jpg',
-  'igdb_06.jpg', 'igdb_07.jpg', 'igdb_08.jpg', 'igdb_09.jpg', 'igdb_10.jpg',
-  'igdb_11.jpg', 'igdb_12.jpg', 'igdb_13.jpg', 'igdb_14.jpg', 'igdb_15.jpg',
-  'igdb_16.jpg', 'igdb_17.jpg', 'igdb_18.jpg', 'igdb_19.jpg', 'igdb_20.jpg',
-];
-
 function deterministicLocalImage(slugOrTitle: string | undefined, catalog: string[]): string {
   if (!catalog.length) return 'igdb_01.jpg';
   const input = (slugOrTitle || 'default');

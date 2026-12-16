@@ -19,7 +19,7 @@ export default function VideosPage() {
     async function loadData() {
       try {
         setLoading(true);
-        const res = await api.getVideos({ page: '1', limit: '20' });
+        const res = await api.getVideos({ page: 1, limit: 20 });
         if (mounted) {
           setVideos(res.data || []);
           setHasMore(!!(res.meta?.hasMore));
@@ -44,7 +44,7 @@ export default function VideosPage() {
     setLoadingMore(true);
     try {
       const nextPage = page + 1;
-      const res = await api.getVideos({ page: String(nextPage), limit: '20' });
+      const res = await api.getVideos({ page: nextPage, limit: 20 });
       const newVideos = res.data || [];
       if (newVideos.length > 0) {
         setVideos((prev) => [...prev, ...newVideos]);

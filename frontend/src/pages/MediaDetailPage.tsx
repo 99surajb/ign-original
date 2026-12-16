@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
-import { api } from '@/lib/api';
 
 interface MediaDetail {
   id: string | number;

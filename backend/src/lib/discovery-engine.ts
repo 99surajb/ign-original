@@ -4,7 +4,7 @@
  * Reuses the RSS/Atom parser from rss.ts, with source health tracking
  */
 
-import { fetchFeed, RSSFeedSource, RSSFeedItem } from './rss';
+import { fetchFeed, RSSFeedSource } from './rss';
 
 // ============================================================================
 // Types

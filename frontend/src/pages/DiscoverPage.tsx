@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
-import { LoadingSpinner, EmptyState } from '@/components';
+import { LoadingSpinner } from '@/components';
 import { api } from '@/lib/api';
 import { DiscoverCard } from '@/components/discover/DiscoverCard';
 
@@ -43,7 +42,7 @@ export default function DiscoverPage() {
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [widgets, setWidgets] = useState<WidgetData[]>([]);
 
@@ -89,14 +88,12 @@ export default function DiscoverPage() {
       const sportsRes = await api.getContent({
         category: 'sports',
         limit: 3,
-        region: discoverRegion,
       });
       const topSports = sportsRes.data?.[0];
       // Business deals
       const bizRes = await api.getContent({
         category: 'business',
         limit: 3,
-        region: discoverRegion,
       });
       const topBiz = bizRes.data?.[0];
 
@@ -104,7 +101,7 @@ export default function DiscoverPage() {
       if (topSports) {
         widgetData.push({
           title: 'Sports Highlight',
-          subtitle: topSports.category || 'Sports',
+          subtitle: topSports.category?.name || 'Sports',
           value: topSports.title,
           icon: '⚽',
           color: '#f59e0b',
@@ -113,7 +110,7 @@ export default function DiscoverPage() {
       if (topBiz) {
         widgetData.push({
           title: 'Market Watch',
-          subtitle: topSports.category || 'Business',
+          subtitle: topBiz.category?.name || 'Business',
           value: topBiz.title,
           icon: '📈',
           color: '#10b981',

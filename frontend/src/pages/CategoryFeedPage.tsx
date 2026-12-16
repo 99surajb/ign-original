@@ -66,12 +66,11 @@ export default function CategoryFeedPage() {
           api.getContent(
             {
               category: categorySlug,
-              page: String(1),
-              limit: '20',
+              page: 1,
+              limit: 20,
               search: searchQuery || undefined,
               dateRange,
               sort,
-              region,
             },
             { signal: controller.signal },
           ),
@@ -145,12 +144,11 @@ export default function CategoryFeedPage() {
       const nextPage = page + 1;
       const res = await api.getContent({
         category: categorySlug,
-        page: String(nextPage),
-        limit: '20',
+        page: nextPage,
+        limit: 20,
         search: searchQuery || undefined,
         dateRange,
         sort,
-        region,
       });
       let items: any[] = [];
       const cr: any = res;

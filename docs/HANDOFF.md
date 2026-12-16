@@ -4,6 +4,29 @@
 - **Agent:** Antigravity
 - **Date:** 2026-12-16
 - **Branch:** main
+- **Phase:** Phase 2 (Part 1) — Frontend Typecheck Clean + Discover Article Persistence
+
+### What Was Done
+- **Frontend TypeScript (`tsc --noEmit` → 0 errors):** Fixed all 24 TypeScript errors across `App.tsx`, `DiscoverCard.tsx`, `TopTrendingBar.tsx`, `CategoryFeedPage.tsx`, `DiscoverPage.tsx`, `GamesDirectoryPage.tsx`, `MediaDetailPage.tsx`, and `VideosPage.tsx`.
+- **Backend bugfix + cleanup:** Fixed `ReferenceError` scoping bug in `/api/v1/games` `catch` block (`search`, `pageNum`, `limitNum`, `offset`) and removed unused imports in `backend/src/index.ts` and `backend/src/lib/discovery-engine.ts`.
+- **Discover Article Persistence:** Added `backend/src/lib/article-store.ts` (`persistDiscoveredArticles`, `findPersistedArticleBySlug`) and wired `persistDiscoveredArticles` into `/api/v1/discover` so discovered articles are saved to PostgreSQL `content_items` and don't 404 after scrolling out of RSS.
+
+### Checks Run
+- `npm run typecheck --workspace=frontend`: **PASS (0 errors)**
+- `npm run test --workspace=backend`: **PASS (17/17 tests)**
+- `npm run typecheck --workspace=backend`: Remaining `catch (e)` (`unknown`) and Drizzle/Express param type errors in `backend/src/index.ts` (to be cleaned up as routes are split out).
+
+### Next Steps
+1. Wire `findPersistedArticleBySlug` into `/api/v1/articles/:slug` and split `backend/src/index.ts` routes into `backend/src/routes/`.
+2. Clear remaining `backend` `tsc --noEmit` errors.
+3. Proceed to **Phase 3** (Autonomous editorial pipeline + SEO/sitemap).
+
+---
+
+## Agent & Commit (Previous)
+- **Agent:** Antigravity
+- **Date:** 2026-12-16
+- **Branch:** main
 - **Phase:** Phase 1 — Dev Workflow, Docker & Baseline Checks
 
 ### What Was Done
