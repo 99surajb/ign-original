@@ -236,13 +236,31 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   }, [data?.mostAnticipated]);
 
   useEffect(() => {
+    fetch('/api/v1/feeds/highlights')
+      .then((r) => r.json())
+      .then((d) => {
+        const items = Array.isArray(d?.items) ? d.items : [];
+        if (items.length > 0) {
+          setData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  topStories: items.slice(0, 4),
+                  latestNews: items.slice(4, 10).length ? items.slice(4, 10) : items.slice(0, 6),
+                }
+              : prev
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (discoverItems.length > 0) {
       setData((prev) =>
         prev
           ? {
               ...prev,
-              topStories: discoverItems.slice(0, 4),
-              latestNews: discoverItems.slice(4, 12).length ? discoverItems.slice(4, 12) : discoverItems.slice(0, 6),
               popularStories: discoverItems.slice(0, 5),
             }
           : prev
