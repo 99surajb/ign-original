@@ -472,15 +472,21 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
 
             {carouselGames.length > 0 && (
               <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-4)' }}>
-                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
-                  🎮 Trending Games Hype Index
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>
+                  <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    🎮 Trending Games Hype Index
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: -240, behavior: 'smooth' })} style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer' }}>‹</button>
+                    <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: 240, behavior: 'smooth' })} style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer' }}>›</button>
+                  </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-2)' }}>
-                  {carouselGames.slice(0, 4).map((g: any, idx: number) => (
+                <div id="hype-strip" style={{ display: 'flex', gap: 'var(--space-2)', overflowX: 'auto', scrollBehavior: 'smooth' }}>
+                  {carouselGames.slice(0, 10).map((g: any, idx: number) => (
                     <Link
                       key={`hype-${g.slug || idx}`}
                       to={`/games/${g.slug}`}
-                      style={{ display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
+                      style={{ minWidth: '140px', flex: '0 0 auto', display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
                     >
                       <div style={{ aspectRatio: '16/9', background: '#111' }}>
                         {g.coverImageUrl && (
