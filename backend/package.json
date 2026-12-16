@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "npx tsx src/index.ts",
+    "dev": "npx tsx watch src/index.ts",
     "build": "npx tsc",
     "lint": "eslint src --ext ts",
     "test": "vitest run",

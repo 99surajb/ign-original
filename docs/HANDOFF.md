@@ -1,5 +1,34 @@
 # TORN RING Handoff Log
 
+## Agent & Commit (Latest)
+- **Agent:** Antigravity
+- **Date:** 2026-12-16
+- **Branch:** main
+- **Phase:** Phase 1 — Dev Workflow, Docker & Baseline Checks
+
+### What Was Done
+- `backend/package.json`: Switched `dev` script from `npx tsx src/index.ts` to `npx tsx watch src/index.ts` for automatic backend hot-reload.
+- `docker-compose.yml`: Added `backend` and `frontend` dev services under `profiles: ["dev"]` with bind mounts and `DATABASE_URL` pointing to `postgres:5432` (`ign-original-postgres` is already healthy). Run `docker compose --profile dev up -d` for full-stack hot-reloading containers, or `docker compose up -d` for Postgres only.
+- `.gitignore`: Added `frontend/docs/qa-screenshots/` so large QA screenshot binaries are not committed.
+- `package.json`: Fixed root `typecheck` script (`npm run typecheck --workspaces`, replacing invalid `npx tsc --noEmit --workspaces`).
+- `docs/HANDOFF.md`: Redacted plaintext RAWG API key from prior entry.
+
+### Checks Run & Baseline Errors
+- `npm install --ignore-scripts`: Installed 534 packages (`better-sqlite3` native build fails on Windows without Visual Studio C++ Build Tools; works in Linux/Docker).
+- `npm run test`:
+  - `backend`: **17/17 passed** (`src/lib/encryption.test.ts`).
+  - `frontend`: Exited 1 (`No test files found`).
+- `npm run typecheck`:
+  - `frontend`: **24 TypeScript errors** across `App.tsx`, `DiscoverCard.tsx`, `TopTrendingBar.tsx`, `CategoryFeedPage.tsx`, `DiscoverPage.tsx`, `GamesDirectoryPage.tsx`, `MediaDetailPage.tsx`, `VideosPage.tsx`.
+  - `backend`: Multiple TypeScript errors in `src/index.ts` (unused imports, `unknown` catch variables, `TS2353` / `TS2769` mismatches).
+
+### Next Steps
+1. Fix `frontend` and `backend` TypeScript errors so `npm run typecheck` passes cleanly.
+2. Add at least one frontend Vitest smoke test (or `--passWithNoTests`) so `npm run test` passes.
+3. Proceed to **Phase 2**: Modularize `backend/src/index.ts` (3,477 lines) into route modules and persist discovered articles/games in PostgreSQL to eliminate 404s.
+
+---
+
 ## Agent & Commit
 - **Agent:** Hermes Agent
 - **Date:** 2026-12-16
@@ -42,7 +71,7 @@
 - No pending credentials decisions beyond IGDB.
 
 ## Important Notes for Next Agent
-- RAWG API key verified working: `ded368010beb4301aff403175df70255` (free plan, renews 1/14/2027)
+- RAWG API key verified working (configured in `backend/.env`, free plan, renews 1/14/2027)
 - Gemini editorial pipeline: providerUsed=gemini, totalDbArticles=193
 - Frontend runs on Vite port 5173, backend on Express port 3000
 - Backend `.env` contains all provider keys (not committed, excluded by `.gitignore`)

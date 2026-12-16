@@ -16,5 +16,38 @@ services:
       timeout: 5s
       retries: 5
 
+  backend:
+    image: node:22-alpine
+    container_name: ign-original-backend
+    profiles: ["dev"]
+    working_dir: /app
+    command: sh -c "npm run dev --workspace=backend"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    env_file:
+      - backend/.env
+    environment:
+      DATABASE_URL: postgresql://ign_dev_user:change_me@postgres:5432/ign_original_dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: node:22-alpine
+    container_name: ign-original-frontend
+    profiles: ["dev"]
+    working_dir: /app
+    command: sh -c "npm run dev --workspace=frontend -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+
 volumes:
   postgres_data:
