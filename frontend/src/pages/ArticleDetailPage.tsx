@@ -4,7 +4,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { api } from '@/lib/api';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 
-const FALLBACK_IMAGE = '/scraped-images/img_01.jpg';
+
 
 export default function ArticleDetailPage() {
   const { slug } = useParams();
@@ -104,15 +104,27 @@ export default function ArticleDetailPage() {
               alt={article.title}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               onError={(e) => {
-                (e.target as HTMLImageElement).src = FALLBACK_IMAGE;
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
               }}
             />
           ) : (
-            <img
-              src={FALLBACK_IMAGE}
-              alt={article.title}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'linear-gradient(135deg, #1a1d24 0%, #111318 100%)',
+                color: 'var(--text-secondary)',
+                fontSize: '1rem',
+                fontWeight: 600,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
+              }}
+            >
+              {article.sourceName || article.category?.name || 'TORN RING'}
+            </div>
           )}
         </div>
 
