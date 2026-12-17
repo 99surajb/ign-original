@@ -14,6 +14,58 @@ function slugify(title: string): string {
     .slice(0, 100);
 }
 
+function mapTmdbCard(m: any, mediaType?: 'movie' | 'tv') {
+  const type = mediaType || (m.media_type === 'tv' || m.name ? 'tv' : 'movie');
+  const title = m.title || m.name || 'Untitled';
+  return {
+    id: m.id,
+    mediaType: type,
+    slug: `${m.id}-${slugify(title)}`,
+    title,
+    overview: m.overview || '',
+    posterUrl: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
+    backdropUrl: m.backdrop_path ? `${TMDB_BACKDROP}${m.backdrop_path}` : null,
+    releaseDate: m.release_date || m.first_air_date || '',
+    rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : null,
+  };
+}
+
+let cachedSections: { data: any; expiresAt: number } | null = null;
+
+moviesRouter.get('/api/v1/movies/sections', async (_req, res) => {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return res.json({ data: null });
+  if (cachedSections && Date.now() < cachedSections.expiresAt) {
+    return res.json({ data: cachedSections.data });
+  }
+
+  const urls = {
+    trendingDay: `https://api.themoviedb.org/3/trending/all/day?api_key=${apiKey}`,
+    trendingWeek: `https://api.themoviedb.org/3/trending/all/week?api_key=${apiKey}`,
+    popularMovies: `https://api.themoviedb.org/3/movie/popular?api_key=${apiKey}`,
+    popularTv: `https://api.themoviedb.org/3/tv/popular?api_key=${apiKey}`,
+    topRatedMovies: `https://api.themoviedb.org/3/movie/top_rated?api_key=${apiKey}`,
+    topRatedTv: `https://api.themoviedb.org/3/tv/top_rated?api_key=${apiKey}`,
+  };
+
+  try {
+    const entries = await Promise.all(
+      Object.entries(urls).map(async ([key, url]) => {
+        const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) return [key, []] as const;
+        const json: any = await r.json();
+        const typeHint = key.endsWith('Tv') ? 'tv' : key.endsWith('Movies') ? 'movie' : undefined;
+        return [key, (json.results || []).map((m: any) => mapTmdbCard(m, typeHint))] as const;
+      })
+    );
+    const data = Object.fromEntries(entries);
+    cachedSections = { data, expiresAt: Date.now() + 15 * 60 * 1000 };
+    return res.json({ data });
+  } catch {
+    return res.json({ data: null });
+  }
+});
+
 moviesRouter.get('/api/v1/movies/list', async (req, res) => {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return res.json({ data: [], page: 1, totalPages: 1 });
@@ -24,79 +76,152 @@ moviesRouter.get('/api/v1/movies/list', async (req, res) => {
 
   const allowedTypes = new Set(['popular', 'top_rated', 'upcoming', 'now_playing']);
   const endpoint = q
-    ? `https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(q)}&page=${page}`
+    ? `https://api.themoviedb.org/3/search/multi?api_key=${apiKey}&query=${encodeURIComponent(q)}&page=${page}`
     : `https://api.themoviedb.org/3/movie/${allowedTypes.has(type) ? type : 'popular'}?api_key=${apiKey}&page=${page}`;
 
   try {
     const r = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return res.json({ data: [], page, totalPages: 1 });
     const json: any = await r.json();
-    const data = (json.results || []).map((m: any) => ({
-      id: m.id,
-      slug: `${m.id}-${slugify(m.title || 'movie')}`,
-      title: m.title,
-      overview: m.overview || '',
-      posterUrl: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
-      backdropUrl: m.backdrop_path ? `${TMDB_BACKDROP}${m.backdrop_path}` : null,
-      releaseDate: m.release_date || '',
-      rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : null,
-    }));
+    const data = (json.results || [])
+      .filter((m: any) => m.media_type !== 'person')
+      .map((m: any) => mapTmdbCard(m, q ? undefined : 'movie'));
     return res.json({ data, page, totalPages: json.total_pages || 1 });
   } catch {
     return res.json({ data: [], page, totalPages: 1 });
   }
 });
 
-moviesRouter.get('/api/v1/movies/detail/:idOrSlug', async (req, res) => {
+async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
   const apiKey = process.env.TMDB_API_KEY;
-  if (!apiKey) return res.status(404).json({ error: 'not_found' });
+  if (!apiKey) return null;
 
-  const raw = String(req.params.idOrSlug);
-  const idMatch = /^(\d+)/.exec(raw);
+  const idMatch = /^(\d+)/.exec(idOrSlug);
   let tmdbId = idMatch ? idMatch[1] : null;
 
-  try {
-    if (!tmdbId) {
-      const searchRes = await fetch(
-        `https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(raw.replace(/-/g, ' '))}`,
-        { signal: AbortSignal.timeout(6000) }
-      );
-      const searchJson: any = await searchRes.json();
-      tmdbId = searchJson?.results?.[0]?.id ? String(searchJson.results[0].id) : null;
-    }
-    if (!tmdbId) return res.status(404).json({ error: 'not_found' });
+  if (!tmdbId) {
+    const searchRes = await fetch(
+      `https://api.themoviedb.org/3/search/${mediaType}?api_key=${apiKey}&query=${encodeURIComponent(idOrSlug.replace(/-/g, ' '))}`,
+      { signal: AbortSignal.timeout(6000) }
+    );
+    const searchJson: any = await searchRes.json();
+    tmdbId = searchJson?.results?.[0]?.id ? String(searchJson.results[0].id) : null;
+  }
+  if (!tmdbId) return null;
 
+  const r = await fetch(
+    `https://api.themoviedb.org/3/${mediaType}/${tmdbId}?api_key=${apiKey}&append_to_response=credits,videos,similar,recommendations`,
+    { signal: AbortSignal.timeout(8000) }
+  );
+  if (!r.ok) return null;
+  const m: any = await r.json();
+
+  const videos = (m.videos?.results || [])
+    .filter((v: any) => v.site === 'YouTube')
+    .slice(0, 8)
+    .map((v: any) => ({
+      id: v.id,
+      key: v.key,
+      name: v.name,
+      type: v.type,
+    }));
+
+  const trailer = videos.find((v: any) => v.type === 'Trailer' || v.type === 'Teaser') || videos[0];
+
+  const crew = m.credits?.crew || [];
+  const directors = crew.filter((c: any) => c.job === 'Director').map((c: any) => c.name);
+  const writers = crew
+    .filter((c: any) => ['Writer', 'Screenplay', 'Story'].includes(c.job))
+    .map((c: any) => c.name);
+
+  const cast = (m.credits?.cast || []).slice(0, 15).map((c: any) => ({
+    id: c.id,
+    name: c.name,
+    character: c.character,
+    image: c.profile_path ? `${TMDB_IMG}${c.profile_path}` : null,
+  }));
+
+  const title = m.title || m.name || 'Untitled';
+  return {
+    id: m.id,
+    mediaType,
+    slug: `${m.id}-${slugify(title)}`,
+    title,
+    tagline: m.tagline || '',
+    status: m.status || 'Released',
+    overview: m.overview || '',
+    posterUrl: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
+    backdropUrl: m.backdrop_path ? `${TMDB_BACKDROP}${m.backdrop_path}` : null,
+    releaseDate: m.release_date || m.first_air_date || '',
+    runtime: m.runtime || (Array.isArray(m.episode_run_time) ? m.episode_run_time[0] : null) || null,
+    rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : null,
+    genres: (m.genres || []).map((g: any) => g.name),
+    directors: [...new Set(directors)].slice(0, 3),
+    writers: [...new Set(writers)].slice(0, 3),
+    trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
+    videos,
+    cast,
+    similar: (m.similar?.results || []).slice(0, 10).map((x: any) => mapTmdbCard(x, mediaType)),
+    recommendations: (m.recommendations?.results || []).slice(0, 10).map((x: any) => mapTmdbCard(x, mediaType)),
+  };
+}
+
+moviesRouter.get('/api/v1/movies/detail/:idOrSlug', async (req, res) => {
+  try {
+    const data = await handleTmdbDetail('movie', String(req.params.idOrSlug));
+    if (!data) return res.status(404).json({ error: 'not_found' });
+    return res.json({ data });
+  } catch {
+    return res.status(500).json({ error: 'internal_error' });
+  }
+});
+
+moviesRouter.get('/api/v1/tv/detail/:idOrSlug', async (req, res) => {
+  try {
+    const data = await handleTmdbDetail('tv', String(req.params.idOrSlug));
+    if (!data) return res.status(404).json({ error: 'not_found' });
+    return res.json({ data });
+  } catch {
+    return res.status(500).json({ error: 'internal_error' });
+  }
+});
+
+moviesRouter.get('/api/v1/person/:id', async (req, res) => {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return res.status(404).json({ error: 'not_found' });
+  const id = String(req.params.id).replace(/[^0-9]/g, '');
+  if (!id) return res.status(400).json({ error: 'bad_request' });
+
+  try {
     const r = await fetch(
-      `https://api.themoviedb.org/3/movie/${tmdbId}?api_key=${apiKey}&append_to_response=credits,videos`,
+      `https://api.themoviedb.org/3/person/${id}?api_key=${apiKey}&append_to_response=combined_credits,external_ids`,
       { signal: AbortSignal.timeout(8000) }
     );
     if (!r.ok) return res.status(404).json({ error: 'not_found' });
-    const m: any = await r.json();
+    const p: any = await r.json();
 
-    const trailer = (m.videos?.results || []).find(
-      (v: any) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser')
-    );
-    const cast = (m.credits?.cast || []).slice(0, 12).map((c: any) => ({
-      id: c.id,
-      name: c.name,
-      character: c.character,
-      image: c.profile_path ? `${TMDB_IMG}${c.profile_path}` : null,
-    }));
+    const credits = (p.combined_credits?.cast || [])
+      .filter((c: any) => c.poster_path)
+      .sort((a: any, b: any) => (b.popularity || 0) - (a.popularity || 0))
+      .slice(0, 16)
+      .map((c: any) => mapTmdbCard(c));
 
     return res.json({
       data: {
-        id: m.id,
-        slug: `${m.id}-${slugify(m.title || 'movie')}`,
-        title: m.title,
-        overview: m.overview || '',
-        posterUrl: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : null,
-        backdropUrl: m.backdrop_path ? `${TMDB_BACKDROP}${m.backdrop_path}` : null,
-        releaseDate: m.release_date || '',
-        runtime: m.runtime || null,
-        rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : null,
-        genres: (m.genres || []).map((g: any) => g.name),
-        trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
-        cast,
+        id: p.id,
+        name: p.name,
+        biography: p.biography || '',
+        birthday: p.birthday || null,
+        placeOfBirth: p.place_of_birth || null,
+        knownFor: p.known_for_department || 'Acting',
+        profileUrl: p.profile_path ? `${TMDB_IMG}${p.profile_path}` : null,
+        externalIds: {
+          imdb: p.external_ids?.imdb_id ? `https://www.imdb.com/name/${p.external_ids.imdb_id}` : null,
+          instagram: p.external_ids?.instagram_id ? `https://instagram.com/${p.external_ids.instagram_id}` : null,
+          twitter: p.external_ids?.twitter_id ? `https://x.com/${p.external_ids.twitter_id}` : null,
+          facebook: p.external_ids?.facebook_id ? `https://facebook.com/${p.external_ids.facebook_id}` : null,
+        },
+        credits,
       },
     });
   } catch {
