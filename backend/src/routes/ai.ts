@@ -55,3 +55,76 @@ Details: ${content}`;
     return res.json(fallback);
   }
 });
+
+const personBriefCache = new Map<string, { data: any; expiresAt: number }>();
+
+aiRouter.post('/api/v1/ai/person-brief', async (req, res) => {
+  const { id = '', name = '', biography = '', knownFor = 'Acting', upcomingTitles = [] } = req.body || {};
+  if (!name) {
+    return res.status(400).json({ error: 'bad_request', message: 'name is required' });
+  }
+
+  const cacheKey = String(id || name).toLowerCase();
+  const cached = personBriefCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.json(cached.data);
+  }
+
+  const sentences = String(biography || '')
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 25);
+
+  const fallback = {
+    careerBrief: sentences.slice(0, 2).join(' ') || `${name} is known for ${knownFor}.`,
+    summaryPointers: sentences.slice(0, 4).length > 0
+      ? sentences.slice(0, 4)
+      : [`Known for ${knownFor} in film and television.`],
+    milestones: [] as string[],
+  };
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !biography) {
+    return res.json(fallback);
+  }
+
+  try {
+    const prompt = `Return ONLY valid JSON (no markdown fences) for a TORN RING entertainment profile:
+{
+  "careerBrief": "2-3 crisp sentences summarizing ${name}'s career arc and signature roles for TORN RING readers",
+  "summaryPointers": ["4 concise, scannable bullet-point highlights from their biography (12-22 words each)"],
+  "milestones": ["2-3 short award or career milestone tags (e.g. 'Academy Award Winner', '10+ MCU Films')"]
+}
+Name: ${name}
+Department: ${knownFor}
+Upcoming: ${Array.isArray(upcomingTitles) ? upcomingTitles.slice(0, 5).join(', ') : ''}
+Biography: ${String(biography).slice(0, 3500)}`;
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+    const data: any = await response.json();
+    const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const cleaned = rawText.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    const result = {
+      careerBrief: typeof parsed?.careerBrief === 'string' && parsed.careerBrief ? parsed.careerBrief : fallback.careerBrief,
+      summaryPointers: Array.isArray(parsed?.summaryPointers) && parsed.summaryPointers.length
+        ? parsed.summaryPointers.slice(0, 5)
+        : fallback.summaryPointers,
+      milestones: Array.isArray(parsed?.milestones) ? parsed.milestones.slice(0, 4) : [],
+    };
+    personBriefCache.set(cacheKey, { data: result, expiresAt: Date.now() + 60 * 60 * 1000 });
+    return res.json(result);
+  } catch {
+    return res.json(fallback);
+  }
+});

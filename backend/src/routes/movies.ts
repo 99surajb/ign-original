@@ -226,45 +226,85 @@ moviesRouter.get('/api/v1/tv/detail/:idOrSlug', async (req, res) => {
   }
 });
 
+const personCache = new Map<string, { data: any; expiresAt: number }>();
+
 moviesRouter.get('/api/v1/person/:id', async (req, res) => {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return res.status(404).json({ error: 'not_found' });
   const id = String(req.params.id).replace(/[^0-9]/g, '');
   if (!id) return res.status(400).json({ error: 'bad_request' });
 
+  const cached = personCache.get(id);
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.json({ data: cached.data });
+  }
+
   try {
-    const r = await fetch(
+    const p = await fetchTmdbJson(
       `https://api.tmdb.org/3/person/${id}?api_key=${apiKey}&append_to_response=combined_credits,external_ids`,
-      { signal: AbortSignal.timeout(8000) }
+      15000
     );
-    if (!r.ok) return res.status(404).json({ error: 'not_found' });
-    const p: any = await r.json();
+    if (!p) return res.status(404).json({ error: 'not_found' });
 
-    const credits = (p.combined_credits?.cast || [])
-      .filter((c: any) => c.poster_path)
-      .sort((a: any, b: any) => (b.popularity || 0) - (a.popularity || 0))
-      .slice(0, 16)
-      .map((c: any) => mapTmdbCard(c));
-
-    return res.json({
-      data: {
-        id: p.id,
-        name: p.name,
-        biography: p.biography || '',
-        birthday: p.birthday || null,
-        placeOfBirth: p.place_of_birth || null,
-        knownFor: p.known_for_department || 'Acting',
-        profileUrl: p.profile_path ? `${TMDB_IMG}${p.profile_path}` : null,
-        externalIds: {
-          imdb: p.external_ids?.imdb_id ? `https://www.imdb.com/name/${p.external_ids.imdb_id}` : null,
-          instagram: p.external_ids?.instagram_id ? `https://instagram.com/${p.external_ids.instagram_id}` : null,
-          twitter: p.external_ids?.twitter_id ? `https://x.com/${p.external_ids.twitter_id}` : null,
-          facebook: p.external_ids?.facebook_id ? `https://facebook.com/${p.external_ids.facebook_id}` : null,
-        },
-        credits,
-      },
+    const today = new Date().toISOString().slice(0, 10);
+    const rawCast: any[] = p.combined_credits?.cast || [];
+    const seenIds = new Set<number>();
+    const uniqueCast = rawCast.filter((c: any) => {
+      if (!c.id || seenIds.has(c.id)) return false;
+      seenIds.add(c.id);
+      return true;
     });
-  } catch {
+
+    const upcomingProjects = uniqueCast
+      .filter((c: any) => {
+        const d = c.release_date || c.first_air_date || '';
+        return d && d > today;
+      })
+      .sort((a: any, b: any) => {
+        const da = a.release_date || a.first_air_date || '9999';
+        const db = b.release_date || b.first_air_date || '9999';
+        return da.localeCompare(db);
+      })
+      .slice(0, 12)
+      .map((c: any) => ({
+        ...mapTmdbCard(c),
+        character: c.character || '',
+      }));
+
+    const upcomingIds = new Set(upcomingProjects.map((u: any) => u.id));
+
+    const credits = uniqueCast
+      .filter((c: any) => c.poster_path && !upcomingIds.has(c.id))
+      .sort((a: any, b: any) => (b.popularity || 0) - (a.popularity || 0))
+      .slice(0, 24)
+      .map((c: any) => ({
+        ...mapTmdbCard(c),
+        character: c.character || '',
+      }));
+
+    const data = {
+      id: p.id,
+      name: p.name,
+      biography: p.biography || '',
+      birthday: p.birthday || null,
+      deathday: p.deathday || null,
+      placeOfBirth: p.place_of_birth || null,
+      knownFor: p.known_for_department || 'Acting',
+      totalCredits: uniqueCast.length,
+      profileUrl: p.profile_path ? `${TMDB_IMG}${p.profile_path}` : null,
+      externalIds: {
+        imdb: p.external_ids?.imdb_id ? `https://www.imdb.com/name/${p.external_ids.imdb_id}` : null,
+        instagram: p.external_ids?.instagram_id ? `https://instagram.com/${p.external_ids.instagram_id}` : null,
+        twitter: p.external_ids?.twitter_id ? `https://x.com/${p.external_ids.twitter_id}` : null,
+        facebook: p.external_ids?.facebook_id ? `https://facebook.com/${p.external_ids.facebook_id}` : null,
+      },
+      upcomingProjects,
+      credits,
+    };
+    personCache.set(id, { data, expiresAt: Date.now() + 30 * 60 * 1000 });
+    return res.json({ data });
+  } catch (err) {
+    console.error('[person/detail] error:', err);
     return res.status(500).json({ error: 'internal_error' });
   }
 });
