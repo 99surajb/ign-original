@@ -884,6 +884,7 @@ app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173', crede
 app.use(securityHeaders);
 app.use('/api/', createRateLimiter({ windowMs: 60_000, max: 180 }));
 app.use(express.json());
+app.use(moviesRouter);
 app.use('/scraped-images', express.static(path.resolve('public/scraped-images')));
 app.use('/igdb-images', express.static('D:/scraped_sites/igdb-everything/images'));
 
@@ -3489,7 +3490,6 @@ app.get('/api/v1/search', async (req, res) => {
 app.use(seoRouter);
 app.use(aiRouter);
 app.use(feedsRouter);
-app.use(moviesRouter);
 
 // 404 handler
 app.use((_req, res) => {
