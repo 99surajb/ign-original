@@ -32,6 +32,7 @@ import { persistDiscoveredArticles, findPersistedArticleBySlug } from './lib/art
 import { seoRouter } from './routes/seo';
 import { aiRouter } from './routes/ai';
 import { feedsRouter } from './routes/feeds';
+import { moviesRouter } from './routes/movies';
 import { startAutonomousScheduler } from './lib/scheduler';
 import { createRateLimiter, securityHeaders } from './middleware/rate-limit';
 import {
@@ -3488,6 +3489,7 @@ app.get('/api/v1/search', async (req, res) => {
 app.use(seoRouter);
 app.use(aiRouter);
 app.use(feedsRouter);
+app.use(moviesRouter);
 
 // 404 handler
 app.use((_req, res) => {
