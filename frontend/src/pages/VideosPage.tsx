@@ -159,7 +159,7 @@ export default function VideosPage() {
 
         {hasMore && !loading && (
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-8)' }}>
-            <Button variant="secondary" size="md" onClick={() => fetchVideos(page + 1, true)} disabled={loadingMore}>
+            <Button variant="secondary" size="base" onClick={() => fetchVideos(page + 1, true)} disabled={loadingMore}>
               {loadingMore ? 'Loading more…' : 'Load More Videos'}
             </Button>
           </div>
