@@ -153,6 +153,7 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
   return {
     id: m.id,
     mediaType,
+    category: mediaType === 'tv' ? 'TV' : 'Movies',
     slug: `${m.id}-${slugify(title)}`,
     title,
     tagline: m.tagline || '',

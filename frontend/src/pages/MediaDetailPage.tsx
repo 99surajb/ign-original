@@ -90,6 +90,7 @@ export default function MediaDetailPage() {
           const d = data.data;
           const normalized: MediaDetail = {
             ...d,
+            category: d.category || (pathType === 'tv' ? 'TV' : pathType === 'movie' ? 'Movies' : pathType),
             excerpt: d.excerpt || d.overview || '',
             body: d.body || d.overview || '',
             imageUrl: d.imageUrl || d.posterUrl,
@@ -239,7 +240,7 @@ export default function MediaDetailPage() {
                   borderRadius: 'var(--radius-md)',
                 }}
               >
-                {media.category.toUpperCase()}
+                {(media.category || pathType).toUpperCase()}
               </span>
               {media.score && (
                 <span
