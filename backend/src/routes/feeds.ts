@@ -320,11 +320,15 @@ feedsRouter.get('/api/v1/feeds/topics', async (req, res) => {
         });
       }
     } else if (topic === 'sports') {
-      const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/news?limit=15', {
-        signal: AbortSignal.timeout(6000),
-      });
-      const j: any = await r.json();
-      for (const a of j?.articles || []) {
+      const [soccerRes, nbaRes] = await Promise.allSettled([
+        fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news?limit=8', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+        fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=8', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+      ]);
+      const espnArticles = [
+        ...(soccerRes.status === 'fulfilled' ? (soccerRes.value as any)?.articles || [] : []),
+        ...(nbaRes.status === 'fulfilled' ? (nbaRes.value as any)?.articles || [] : []),
+      ];
+      for (const a of espnArticles) {
         if (!a?.headline) continue;
         const img = a?.images?.[0]?.url || null;
         items.push({
