@@ -3143,6 +3143,11 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
     // Check PostgreSQL persisted articles first (prevents 404s for Discover items)
     const persisted = await findPersistedArticleBySlug(slug);
     if (persisted) {
+      let imageUrl = persisted.imageUrl;
+      if (!imageUrl || imageUrl.includes('/scraped-images/')) {
+        const { resolveArticleImage } = await import('./lib/image-enrichment');
+        imageUrl = await resolveArticleImage(persisted.title);
+      }
       return res.json({
         data: {
           id: persisted.id,
@@ -3150,7 +3155,7 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
           title: persisted.title,
           excerpt: persisted.excerpt || persisted.title,
           body: persisted.body,
-          imageUrl: persisted.imageUrl,
+          imageUrl,
           publishedAt: persisted.publishedAt,
           sourceName: persisted.sourceName || 'TORN RING',
           sourceUrl: persisted.sourceUrl,
@@ -3344,6 +3349,11 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
       const { findDiscoveredItemBySlug } = await import('./lib/discovery-engine');
       const discovered = findDiscoveredItemBySlug(slug);
       if (discovered) {
+        let imageUrl: string | undefined | null = discovered.imageUrl;
+        if (!imageUrl || imageUrl.includes('/scraped-images/')) {
+          const { resolveArticleImage } = await import('./lib/image-enrichment');
+          imageUrl = await resolveArticleImage(discovered.title, discovered.category);
+        }
         return res.json({
           data: {
             id: discovered.id,
@@ -3352,7 +3362,7 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
             category: discovered.category,
             author: { displayName: discovered.sourceName },
             publishedAt: discovered.publishedAt,
-            imageUrl: discovered.imageUrl,
+            imageUrl,
             excerpt: discovered.summary,
             content: discovered.summary,
             score: null,
@@ -3375,6 +3385,11 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
         const freshData = await freshRes.json();
         const freshItem = freshData.items?.[0];
         if (freshItem) {
+          let imageUrl: string | undefined | null = freshItem.imageUrl;
+          if (!imageUrl || imageUrl.includes('/scraped-images/')) {
+            const { resolveArticleImage } = await import('./lib/image-enrichment');
+            imageUrl = await resolveArticleImage(freshItem.title, freshItem.category);
+          }
           return res.json({
             data: {
               id: freshItem.id,
@@ -3383,7 +3398,7 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
               category: freshItem.category,
               author: { displayName: freshItem.sourceName },
               publishedAt: freshItem.publishedAt,
-              imageUrl: freshItem.imageUrl,
+              imageUrl,
               excerpt: freshItem.summary,
               content: freshItem.summary,
               score: null,

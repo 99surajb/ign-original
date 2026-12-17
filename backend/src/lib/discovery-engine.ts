@@ -6,6 +6,7 @@
 
 import { fetchFeed, RSSFeedSource } from './rss';
 import { fetchGNewsDiscover } from './gnews';
+import { enrichItemsWithImages } from './image-enrichment';
 
 // ============================================================================
 // Types
@@ -422,8 +423,10 @@ export async function discoverContent({
         region,
         isTrending: g.isTrending,
       }));
+      const pagedItems = items.slice(offset, offset + limitNum);
+      await enrichItemsWithImages(pagedItems, 12);
       return {
-        items: items.slice(offset, offset + limitNum),
+        items: pagedItems,
         trends,
         region,
         page: pageNum,
@@ -485,6 +488,7 @@ export async function discoverContent({
 
   const total = deduped.length;
   const paginated = deduped.slice(offset, offset + limitNum);
+  await enrichItemsWithImages(paginated, 12);
   const hasMore = offset + limitNum < total;
 
   const sourceHealth = getSourceHealth();

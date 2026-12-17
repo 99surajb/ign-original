@@ -128,3 +128,36 @@ Biography: ${String(biography).slice(0, 3500)}`;
     return res.json(fallback);
   }
 });
+
+const ytSearchCache = new Map<string, { videoId: string | null; expiresAt: number }>();
+
+aiRouter.get('/api/v1/ai/youtube', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) return res.status(400).json({ error: 'bad_request', message: 'q is required' });
+
+  const cacheKey = q.toLowerCase();
+  const cached = ytSearchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.json({ videoId: cached.videoId });
+  }
+
+  try {
+    const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) {
+      return res.json({ videoId: null });
+    }
+    const html = await r.text();
+    const match = /"videoId":"([a-zA-Z0-9_-]{11})"/.exec(html);
+    const videoId = match ? match[1] : null;
+    ytSearchCache.set(cacheKey, { videoId, expiresAt: Date.now() + 60 * 60 * 1000 });
+    return res.json({ videoId });
+  } catch {
+    return res.json({ videoId: null });
+  }
+});

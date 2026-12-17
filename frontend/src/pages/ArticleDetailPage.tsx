@@ -14,6 +14,7 @@ export default function ArticleDetailPage() {
   const [aiPoints, setAiPoints] = useState<string[] | null>(null);
   const [aiEntities, setAiEntities] = useState<string[]>([]);
   const [youtubeQuery, setYoutubeQuery] = useState<string | null>(null);
+  const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -61,7 +62,14 @@ export default function ArticleDetailPage() {
       const data = await res.json();
       setAiPoints(Array.isArray(data?.keyPoints) ? data.keyPoints : []);
       setAiEntities(Array.isArray(data?.entities) ? data.entities : []);
-      setYoutubeQuery(typeof data?.youtubeQuery === 'string' ? data.youtubeQuery : null);
+      const yq = typeof data?.youtubeQuery === 'string' ? data.youtubeQuery : null;
+      setYoutubeQuery(yq);
+      if (yq) {
+        fetch(`/api/v1/ai/youtube?q=${encodeURIComponent(yq)}`)
+          .then((yr) => yr.json())
+          .then((yj) => setYoutubeVideoId(yj?.videoId || null))
+          .catch(() => {});
+      }
     } catch {
       setAiPoints([article.excerpt || article.title]);
     } finally {
@@ -284,7 +292,22 @@ export default function ArticleDetailPage() {
                 ))}
               </div>
             )}
-            {youtubeQuery && (
+            {youtubeVideoId ? (
+              <div style={{ marginTop: 'var(--space-3)' }}>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
+                  ▶ Related Video
+                </div>
+                <div style={{ position: 'relative', aspectRatio: '16/9', maxWidth: '520px', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: '#000' }}>
+                  <iframe
+                    src={`https://www.youtube.com/embed/${youtubeVideoId}?rel=0`}
+                    title={youtubeQuery || article.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    style={{ width: '100%', height: '100%', border: 'none' }}
+                  />
+                </div>
+              </div>
+            ) : youtubeQuery && (
               <div style={{ marginTop: 'var(--space-3)' }}>
                 <a
                   href={`https://www.youtube.com/results?search_query=${encodeURIComponent(youtubeQuery)}`}
