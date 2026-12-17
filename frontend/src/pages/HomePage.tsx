@@ -68,6 +68,8 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [visibleNewsCount, setVisibleNewsCount] = useState(8);
   const [showAllTopStories, setShowAllTopStories] = useState(false);
   const [showAllReviews, setShowAllReviews] = useState(false);
+  const [popularSeed, setPopularSeed] = useState<number>(() => Math.floor(Math.random() * 10000));
+  const [refreshingPopular, setRefreshingPopular] = useState(false);
   const [newsFilter, setNewsFilter] = useState('All');
   const [tabItems, setTabItems] = useState<any[]>([]);
 
@@ -423,7 +425,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           }}
         >
           {/* Left (60%): Featured Video / Podcast + Related Videos */}
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '16px', height: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '16px', height: '100%', minWidth: 0 }}>
             <div>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-2)' }}>
                 🔥 Featured Video / Podcast • Exclusive First Look
@@ -502,7 +504,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
           </div>
 
           {/* Right (40%): Top 4 Stories + Games Hype Index + Live Deals & Esports Pulse */}
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '14px', height: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '14px', height: '100%', minWidth: 0 }}>
             {/* Card 1: Top 4 Stories */}
             <div style={{ backgroundColor: 'rgba(10, 10, 16, 0.72)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: '14px' }}>
               <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px' }}>
@@ -1146,21 +1148,84 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
               )}
             </div>
 
-            {/* Right rail: Popular Stories widget */}
-            <aside style={{ position: 'sticky', top: 'var(--space-6)' }}>
-              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>Popular Stories</h3>
-              {popularStories.slice(0, 5).map((item: any, i: number) => (
-                <article key={`popular-story-${i}`} style={{ marginBottom: 'var(--space-4)', paddingBottom: 'var(--space-4)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
-                    <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-bold)', color: '#BF1313', width: '20px', textAlign: 'center' }}>{i + 1}</span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <Link to={`/articles/${item.slug}`} style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', textDecoration: 'none', lineHeight: '1.2', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                        {item.title}
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              ))}
+            {/* Right rail: Full-Height Dynamic Popular Stories */}
+            <aside style={{ position: 'sticky', top: '84px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', padding: 'var(--space-4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
+                <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', margin: 0 }}>
+                  Popular Stories
+                </h3>
+                <button
+                  type="button"
+                  disabled={refreshingPopular}
+                  onClick={async () => {
+                    setRefreshingPopular(true);
+                    setPopularSeed(Date.now());
+                    try {
+                      const nextPage = ((popularSeed % 3) + 1);
+                      const r = await api.getDiscover({ region: discoverRegion, page: nextPage, limit: 14 });
+                      if (Array.isArray(r?.items) && r.items.length > 0) {
+                        setDiscoverItems(r.items);
+                      }
+                    } catch {
+                      // Keep existing pool shuffled
+                    } finally {
+                      setRefreshingPopular(false);
+                    }
+                  }}
+                  style={{ padding: '4px 10px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {refreshingPopular ? '...' : '↻ Refresh'}
+                </button>
+              </div>
+              {(() => {
+                const seen = new Set<string>();
+                const pool = [...popularStories, ...discoverItems, ...topStoriesList, ...latestNews].filter((it: any) => {
+                  const key = it?.slug || it?.title;
+                  if (!key || seen.has(key)) return false;
+                  seen.add(key);
+                  return true;
+                });
+                // Deterministic-per-seed Fisher-Yates shuffle so every refresh gives a fresh order
+                const shuffled = [...pool];
+                let s = popularSeed || 1;
+                for (let idx = shuffled.length - 1; idx > 0; idx--) {
+                  s = (s * 1664525 + 1013904223) % 4294967296;
+                  const j = s % (idx + 1);
+                  [shuffled[idx], shuffled[j]] = [shuffled[j], shuffled[idx]];
+                }
+                const targetCount = Math.max(10, Math.min(16, visibleNewsCount + 4));
+                return shuffled.slice(0, targetCount).map((item: any, i: number) => (
+                  <article key={`popular-story-${item.slug || i}-${popularSeed}`} style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                    <Link to={`/articles/${item.slug}`} style={{ display: 'flex', gap: '10px', alignItems: 'center', textDecoration: 'none' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', width: '18px', textAlign: 'center', flexShrink: 0 }}>
+                        {i + 1}.
+                      </span>
+                      {item.imageUrl && (
+                        <img
+                          src={getBestImage(item)}
+                          alt={item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          style={{ width: '44px', height: '32px', borderRadius: '5px', objectFit: 'cover', flexShrink: 0, background: '#111' }}
+                        />
+                      )}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                          {item.title}
+                        </div>
+                      </div>
+                    </Link>
+                  </article>
+                ));
+              })()}
+              <button
+                type="button"
+                disabled={refreshingPopular}
+                onClick={() => setPopularSeed(Date.now())}
+                style={{ width: '100%', marginTop: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                {refreshingPopular ? 'Refreshing...' : '↻ Refresh Popular Stories'}
+              </button>
             </aside>
           </section>
         )}
