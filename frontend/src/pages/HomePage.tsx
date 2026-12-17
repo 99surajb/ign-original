@@ -424,26 +424,83 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             alignItems: 'stretch',
           }}
         >
-          {/* Left: Featured Video / Podcast */}
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-2)' }}>
-              🔥 Featured Video / Podcast • Exclusive First Look
+          {/* Left: Featured Video / Podcast + Related Videos */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div>
+              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-2)' }}>
+                🔥 Featured Video / Podcast • Exclusive First Look
+              </div>
+              <div style={{ backgroundColor: '#000000', borderRadius: '12px', overflow: 'hidden', position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', border: '1px solid var(--border-primary)' }}>
+                {activeVideo !== null ? (
+                  <iframe
+                    src={`https://www.youtube.com/embed/${activeVideo.videoId}?autoplay=1&mute=1`}
+                    title={activeVideo.title}
+                    style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 0 }}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                    No video available
+                  </div>
+                )}
+              </div>
             </div>
-            <div style={{ backgroundColor: '#000000', borderRadius: '12px', overflow: 'hidden', position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', border: '1px solid var(--border-primary)' }}>
-              {activeVideo !== null ? (
-                <iframe
-                  src={`https://www.youtube.com/embed/${activeVideo.videoId}?autoplay=1&mute=1`}
-                  title={activeVideo.title}
-                  style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 0 }}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : (
-                <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                  No video available
+
+            {trailersList.length > 0 && (
+              <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-3)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-2)' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    ▶ Related Videos • Up Next
+                  </span>
+                  <Link to="/videos" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textDecoration: 'none' }}>
+                    All Videos →
+                  </Link>
                 </div>
-              )}
-            </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+                  {trailersList
+                    .filter((v: any) => {
+                      const vidId = v.videoId || v.slug?.replace('youtube-', '') || '';
+                      return !activeVideo || vidId !== activeVideo.videoId;
+                    })
+                    .slice(0, 3)
+                    .map((v: any, idx: number) => {
+                      const vidId = v.videoId || v.slug?.replace('youtube-', '') || '';
+                      const thumb = v.posterImageUrl || (vidId ? `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg` : '');
+                      return (
+                        <button
+                          key={`rel-vid-${vidId || idx}`}
+                          type="button"
+                          onClick={() => setActiveVideo({ videoId: vidId, title: v.title })}
+                          style={{
+                            textAlign: 'left',
+                            padding: 0,
+                            background: 'var(--bg-tertiary)',
+                            border: '1px solid var(--border-primary)',
+                            borderRadius: '8px',
+                            overflow: 'hidden',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                          }}
+                        >
+                          <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', background: '#111' }}>
+                            {thumb && (
+                              <img src={thumb} alt={v.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            )}
+                            <span style={{ position: 'absolute', bottom: '4px', right: '4px', background: 'rgba(0,0,0,0.8)', color: '#fff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '4px' }}>
+                              ▶
+                            </span>
+                          </div>
+                          <div style={{ padding: '6px 8px', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                            {v.title}
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right: Top 3 Stories + Games Hype Index */}
