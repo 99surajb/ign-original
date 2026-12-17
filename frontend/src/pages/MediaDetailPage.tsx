@@ -340,7 +340,7 @@ export default function MediaDetailPage() {
                     <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)', fontWeight: 'var(--font-weight-medium)' }}>{media.director}</div>
                   </div>
                 )}
-                {(isMovie || isTv) && media.cast && (
+                {(isMovie || isTv) && typeof media.cast === 'string' && media.cast && (
                   <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-lg)', padding: 'var(--space-4)' }}>
                     <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-1)' }}>Cast</div>
                     <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)', fontWeight: 'var(--font-weight-medium)' }}>{media.cast}</div>
