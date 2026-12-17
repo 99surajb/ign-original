@@ -389,13 +389,13 @@ export default function MediaDetailPage() {
             </section>
           )}
 
-          {/* Top Cast (Clickable Actor Portraits → /person/:id) */}
+          {/* Top Cast (Full Grid, Clickable Actor Portraits → /person/:id) */}
           {Array.isArray((media as any).cast) && (media as any).cast.length > 0 && (
             <section style={{ marginBottom: 'var(--space-8)' }}>
               <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
-                Top Cast
+                Top Cast ({(media as any).cast.length})
               </h2>
-              <div style={{ display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '16px' }}>
                 {(media as any).cast.map((actor: any) => (
                   <Link
                     key={actor.id}
@@ -436,7 +436,7 @@ export default function MediaDetailPage() {
                   />
                 </div>
               )}
-              <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '14px' }}>
                 {(media as any).videos.map((v: any) => (
                   <button
                     key={v.id || v.key}
@@ -467,7 +467,7 @@ export default function MediaDetailPage() {
                   <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
                     {sec.label}
                   </h2>
-                  <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '8px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '14px' }}>
                     {sec.list.map((item: any) => (
                       <Link
                         key={item.id}

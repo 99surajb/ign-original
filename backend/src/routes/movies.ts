@@ -126,15 +126,20 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
 
   const videos = (m.videos?.results || [])
     .filter((v: any) => v.site === 'YouTube')
-    .slice(0, 8)
+    .sort((a: any, b: any) => {
+      const score = (v: any) => (v.official ? 2 : 0) + (v.type === 'Trailer' ? 3 : v.type === 'Teaser' ? 1 : 0);
+      return score(b) - score(a);
+    })
+    .slice(0, 12)
     .map((v: any) => ({
       id: v.id,
       key: v.key,
       name: v.name,
       type: v.type,
+      official: Boolean(v.official),
     }));
 
-  const trailer = videos.find((v: any) => v.type === 'Trailer' || v.type === 'Teaser') || videos[0];
+  const trailer = videos.find((v: any) => v.type === 'Trailer') || videos[0];
 
   const crew = m.credits?.crew || [];
   const directors = crew.filter((c: any) => c.job === 'Director').map((c: any) => c.name);
@@ -142,7 +147,7 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
     .filter((c: any) => ['Writer', 'Screenplay', 'Story'].includes(c.job))
     .map((c: any) => c.name);
 
-  const cast = (m.credits?.cast || []).slice(0, 15).map((c: any) => ({
+  const cast = (m.credits?.cast || []).map((c: any) => ({
     id: c.id,
     name: c.name,
     character: c.character,
