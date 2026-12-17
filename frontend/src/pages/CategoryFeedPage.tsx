@@ -452,7 +452,7 @@ export default function CategoryFeedPage() {
           />
           <div className="discover-grid">
             {discoverItems.map((item, i) => (
-              <DiscoverCard key={`discover-cat-${item.id || item.slug || i}`} item={item} index={i} />
+              <DiscoverCard key={`discover-cat-${item.id || item.slug}-${i}`} item={item} index={i} />
             ))}
           </div>
           <div id="discover-category-sentinel" style={{ height: '1px', width: '1px', opacity: 0 }} />

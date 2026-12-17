@@ -429,3 +429,83 @@ feedsRouter.post('/api/v1/watchdog/run', async (_req, res) => {
   const result = await runWatchdogSweep();
   return res.json({ data: result });
 });
+
+const VIDEO_CATEGORY_QUERIES: Record<string, string> = {
+  all: 'IGN gaming trailers reviews gameplay 2026',
+  trailers: 'official game movie anime trailer 2026',
+  gameplay: 'new game 4k gameplay walkthrough 2026',
+  reviews: 'IGN GameSpot video game movie review',
+  esports: 'Valorant CS2 League of Legends esports highlights 2026',
+  tech: 'MKBHD Verge technology product review 2026',
+  ai: 'artificial intelligence LLM Gemini OpenAI news 2026',
+  research: 'science space research breakthrough documentary 2026',
+  business: 'tech business market earnings analysis 2026',
+  comics: 'Marvel DC comics manga breakdown review',
+  movies: 'official movie trailer review cinema 2026',
+  anime: 'anime official PV trailer Crunchyroll 2026',
+  sports: 'sports highlights football NBA cricket 2026',
+};
+
+const videosFeedCache = new Map<string, { items: any[]; expiresAt: number }>();
+
+feedsRouter.get('/api/v1/feeds/videos', async (req, res) => {
+  const category = String(req.query.category || 'all').toLowerCase().trim();
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const pageSize = 12;
+
+  let allItems: any[] = [];
+  const cached = videosFeedCache.get(category);
+  if (cached && Date.now() < cached.expiresAt) {
+    allItems = cached.items;
+  } else {
+    const query = VIDEO_CATEGORY_QUERIES[category] || `${category} news review highlights`;
+    try {
+      const r = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (r.ok) {
+        const html = await r.text();
+        const regex = /"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"\}/g;
+        const seen = new Set<string>();
+        let match: RegExpExecArray | null;
+        while ((match = regex.exec(html)) !== null && allItems.length < 36) {
+          const videoId = match[1];
+          const rawTitle = match[2]
+            .replace(/\\u0026/g, '&')
+            .replace(/\\"/g, '"')
+            .trim();
+          if (!videoId || seen.has(videoId)) continue;
+          seen.add(videoId);
+          allItems.push({
+            id: `yt-${videoId}`,
+            videoId,
+            title: rawTitle,
+            posterImageUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            category: { name: category.toUpperCase() },
+            excerpt: `YouTube • ${category.toUpperCase()}`,
+          });
+        }
+      }
+    } catch {
+      // Fall through gracefully
+    }
+    if (allItems.length > 0) {
+      videosFeedCache.set(category, { items: allItems, expiresAt: Date.now() + 20 * 60 * 1000 });
+    }
+  }
+
+  const start = (page - 1) * pageSize;
+  const paged = allItems.slice(start, start + pageSize);
+  return res.json({
+    data: paged,
+    meta: {
+      page,
+      total: allItems.length,
+      hasMore: start + pageSize < allItems.length,
+    },
+  });
+});

@@ -2258,32 +2258,71 @@ app.get('/api/v1/games', async (req, res) => {
   }
 });
 
-// IGDB section endpoints (must come before /:slug route)
+// RAWG section endpoints (must come before /:slug route)
 app.get('/api/v1/games/popular', async (req, res) => {
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(40, Math.max(1, parseInt(String(req.query.limit || '12'), 10) || 12));
   try {
-    const results = await fetchGamesFiltered('where total_rating_count > 20', 'sort total_rating desc;', 10);
-    res.json({ data: results.map((g: IGDBGame) => normalizeIGDBGame(g)) });
+    const games = await fetchRAWGGames({ page, pageSize: limit });
+    return res.json({ data: games, meta: { page, limit, hasMore: games.length >= limit } });
   } catch (err: any) {
-    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+    return res.json({ data: [], meta: { page, limit, hasMore: false } });
   }
 });
 
 app.get('/api/v1/games/upcoming', async (req, res) => {
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(40, Math.max(1, parseInt(String(req.query.limit || '12'), 10) || 12));
   try {
-    const now = Math.floor(Date.now() / 1000);
-    const results = await fetchGamesFiltered(`where first_release_date > ${now}`, 'sort first_release_date asc;', 10);
-    res.json({ data: results.map((g: IGDBGame) => normalizeIGDBGame(g)) });
-  } catch (err: any) {
-    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+    const apiKey = process.env.RAWG_API_KEY || '';
+    const today = new Date().toISOString().slice(0, 10);
+    const nextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const r = await fetch(
+      `https://api.rawg.io/api/games?key=${apiKey}&dates=${today},${nextYear}&ordering=-added&page=${page}&page_size=${limit}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    const j: any = r.ok ? await r.json() : { results: [] };
+    const games = (j?.results || []).map((g: any) => ({
+      id: g.id,
+      slug: g.slug,
+      title: g.name,
+      coverImageUrl: g.background_image || null,
+      releaseDate: g.released || null,
+      rating: g.rating || null,
+      metacriticScore: g.metacritic || null,
+      genres: (g.genres || []).map((x: any) => x.name),
+      platforms: (g.platforms || []).map((p: any) => p.platform?.name).filter(Boolean),
+    }));
+    return res.json({ data: games, meta: { page, limit, hasMore: Boolean(j?.next) } });
+  } catch {
+    return res.json({ data: [], meta: { page, limit, hasMore: false } });
   }
 });
 
 app.get('/api/v1/games/top-rated', async (req, res) => {
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(40, Math.max(1, parseInt(String(req.query.limit || '12'), 10) || 12));
   try {
-    const results = await fetchGamesFiltered('where total_rating_count > 20', 'sort rating desc;', 10);
-    res.json({ data: results.map((g: IGDBGame) => normalizeIGDBGame(g)) });
-  } catch (err: any) {
-    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+    const apiKey = process.env.RAWG_API_KEY || '';
+    const r = await fetch(
+      `https://api.rawg.io/api/games?key=${apiKey}&ordering=-metacritic&page=${page}&page_size=${limit}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    const j: any = r.ok ? await r.json() : { results: [] };
+    const games = (j?.results || []).map((g: any) => ({
+      id: g.id,
+      slug: g.slug,
+      title: g.name,
+      coverImageUrl: g.background_image || null,
+      releaseDate: g.released || null,
+      rating: g.rating || null,
+      metacriticScore: g.metacritic || null,
+      genres: (g.genres || []).map((x: any) => x.name),
+      platforms: (g.platforms || []).map((p: any) => p.platform?.name).filter(Boolean),
+    }));
+    return res.json({ data: games, meta: { page, limit, hasMore: Boolean(j?.next) } });
+  } catch {
+    return res.json({ data: [], meta: { page, limit, hasMore: false } });
   }
 });
 
