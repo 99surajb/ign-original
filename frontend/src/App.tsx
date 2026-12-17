@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage';
 import CategoryFeedPage from './pages/CategoryFeedPage';
 import GamesDirectoryPage from './pages/GamesDirectoryPage';
 import MoviesPage from './pages/MoviesPage';
+import PersonDetailPage from './pages/PersonDetailPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import VideosPage from './pages/VideosPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -49,6 +50,7 @@ function App() {
             <Route path="/discover" element={<DiscoverPage />} />
                         <Route path="/anime/:slug" element={<MediaDetailPage />} />
                         <Route path="/movies/:slug" element={<MediaDetailPage />} />
+            <Route path="/person/:id" element={<PersonDetailPage />} />
                         <Route path="/tv/:slug" element={<MediaDetailPage />} />
                         <Route path="/esports/:slug" element={<MediaDetailPage />} />
                         <Route path="/games" element={<GamesDirectoryPage />} />
