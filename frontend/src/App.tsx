@@ -6,6 +6,7 @@ import { ProtectedRoute } from './components/navigation/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import CategoryFeedPage from './pages/CategoryFeedPage';
 import GamesDirectoryPage from './pages/GamesDirectoryPage';
+import MoviesPage from './pages/MoviesPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import VideosPage from './pages/VideosPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -36,8 +37,8 @@ function App() {
             <Route path="/tech" element={<CategoryFeedPage />} />
             <Route path="/reviews" element={<CategoryFeedPage />} />
             <Route path="/guides" element={<CategoryFeedPage />} />
-            <Route path="/tv" element={<CategoryFeedPage />} />
-            <Route path="/movies" element={<CategoryFeedPage />} />
+            <Route path="/tv" element={<MoviesPage />} />
+            <Route path="/movies" element={<MoviesPage />} />
             <Route path="/comics" element={<CategoryFeedPage />} />
             <Route path="/news" element={<CategoryFeedPage />} />
             <Route path="/business" element={<CategoryFeedPage />} />
