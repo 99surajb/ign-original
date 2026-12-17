@@ -50,10 +50,32 @@
 /* Featured Video / Podcast Theater */
 .tr-theater {
   background: #14141f !important;
-  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 14px !important;
   padding: 20px !important;
   margin-bottom: 18px !important;
   width: 100% !important;
+}
+
+.tr-theater-bento {
+  display: grid !important;
+  grid-template-columns: 1.38fr 1fr !important;
+  gap: 20px !important;
+  align-items: stretch !important;
+}
+
+@media (max-width: 1023px) {
+  .tr-theater-bento {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+#hype-strip {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+#hype-strip::-webkit-scrollbar {
+  display: none !important;
 }
 
 /* Hero banner */

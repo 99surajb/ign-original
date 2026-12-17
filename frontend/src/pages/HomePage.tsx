@@ -415,19 +415,15 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
     <AppShell sidebarOpen={sidebarOpen ?? true} onToggle={onToggle}>
       <main className="tr-main">
         <TopTrendingBar />
-        {/* 1. Bento Hero: Featured Video/Podcast + Trending Now Top 3 + Games Hype Index */}
+        {/* 1. Bento Hero: 60/40 Balanced Layout */}
         <section
-          className="tr-theater"
+          className="tr-theater tr-theater-bento"
           style={{
             marginBottom: 'var(--space-8)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'var(--space-5)',
-            alignItems: 'stretch',
           }}
         >
-          {/* Left: Featured Video / Podcast + Related Videos */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          {/* Left (60%): Featured Video / Podcast + Related Videos */}
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '16px', height: '100%' }}>
             <div>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-2)' }}>
                 🔥 Featured Video / Podcast • Exclusive First Look
@@ -450,8 +446,8 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             </div>
 
             {trailersList.length > 0 && (
-              <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-3)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-2)' }}>
+              <div style={{ backgroundColor: 'rgba(10, 10, 16, 0.72)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                   <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                     ▶ Related Videos • Up Next
                   </span>
@@ -459,7 +455,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                     All Videos →
                   </Link>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
                   {trailersList
                     .filter((v: any) => {
                       const vidId = v.videoId || v.slug?.replace('youtube-', '') || '';
@@ -494,7 +490,7 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                               ▶
                             </span>
                           </div>
-                          <div style={{ padding: '6px 8px', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                          <div style={{ padding: '7px 8px', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                             {v.title}
                           </div>
                         </button>
@@ -505,61 +501,119 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
             )}
           </div>
 
-          {/* Right: Top 3 Stories + Games Hype Index */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-4)' }}>
-              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
-                📈 Trending Now • Top 3 Stories
+          {/* Right (40%): Top 4 Stories + Games Hype Index + Live Deals & Esports Pulse */}
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '14px', height: '100%' }}>
+            {/* Card 1: Top 4 Stories */}
+            <div style={{ backgroundColor: 'rgba(10, 10, 16, 0.72)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: '14px' }}>
+              <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px' }}>
+                📈 Trending Now • Top 4 Stories
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                {(discoverItems.length > 0 ? discoverItems : latestNews).slice(0, 3).map((item: any, idx: number) => (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {(latestNews.length > 0 ? latestNews : discoverItems).slice(0, 4).map((item: any, idx: number) => (
                   <Link
-                    key={`hero-top3-${item.slug || idx}`}
+                    key={`hero-top4-${item.slug || idx}`}
                     to={`/articles/${item.slug || `item-${item.id}`}`}
-                    style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', textDecoration: 'none', paddingBottom: idx < 2 ? '8px' : 0, borderBottom: idx < 2 ? '1px solid var(--border-primary)' : 'none' }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      textDecoration: 'none',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      backgroundColor: 'rgba(255,255,255,0.03)',
+                      border: '1px solid rgba(255,255,255,0.06)',
+                    }}
                   >
-                    <span style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-base)', fontWeight: 800, color: 'var(--color-primary)', minWidth: '22px' }}>
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.3 }}>
-                      {item.title}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                      <span style={{ fontSize: '10px', fontWeight: 900, background: 'var(--color-primary)', color: '#fff', padding: '2px 6px', borderRadius: '4px', flexShrink: 0 }}>
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.title}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '9px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', flexShrink: 0 }}>
+                      {renderCategory(item.category) || 'NEWS'}
                     </span>
                   </Link>
                 ))}
               </div>
             </div>
 
+            {/* Card 2: Trending Games Hype Index (no ugly scrollbar) */}
             {carouselGames.length > 0 && (
-              <div style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: 'var(--space-4)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <div style={{ backgroundColor: 'rgba(10, 10, 16, 0.72)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                     🎮 Trending Games Hype Index
                   </div>
-                  <div style={{ display: 'flex', gap: '4px' }}>
-                    <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: -240, behavior: 'smooth' })} style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer' }}>‹</button>
-                    <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: 240, behavior: 'smooth' })} style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer' }}>›</button>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: -240, behavior: 'smooth' })} style={{ width: '24px', height: '24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>‹</button>
+                    <button type="button" onClick={() => document.getElementById('hype-strip')?.scrollBy({ left: 240, behavior: 'smooth' })} style={{ width: '24px', height: '24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>›</button>
                   </div>
                 </div>
-                <div id="hype-strip" style={{ display: 'flex', gap: 'var(--space-2)', overflowX: 'auto', scrollBehavior: 'smooth', maxWidth: '100%' }}>
+                <div id="hype-strip" style={{ display: 'flex', gap: '10px', overflowX: 'auto', scrollBehavior: 'smooth', maxWidth: '100%' }}>
                   {carouselGames.slice(0, 10).map((g: any, idx: number) => (
                     <Link
                       key={`hype-${g.slug || idx}`}
                       to={`/games/${g.slug}`}
-                      style={{ width: '130px', flex: '0 0 130px', display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
+                      style={{ width: '112px', flex: '0 0 112px', display: 'block', textDecoration: 'none', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)' }}
                     >
-                      <div style={{ width: '130px', height: '74px', overflow: 'hidden', background: '#111' }}>
+                      <div style={{ width: '112px', height: '78px', overflow: 'hidden', background: '#111' }}>
                         {g.coverImageUrl && (
                           <img src={g.coverImageUrl} alt={g.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                         )}
                       </div>
-                      <div style={{ padding: '6px', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {g.title}
+                      <div style={{ padding: '6px' }}>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {g.title}
+                        </div>
+                        <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-muted)', marginTop: '2px' }}>
+                          {g.metacriticScore ? `${g.metacriticScore} HYPE` : g.rating ? `${(g.rating * 20).toFixed(0)} HYPE` : 'TRENDING'}
+                        </div>
                       </div>
                     </Link>
                   ))}
                 </div>
               </div>
             )}
+
+            {/* Card 3: Live Deals & Esports Pulse (aligns bottom edge with left column) */}
+            <div style={{ backgroundColor: 'rgba(10, 10, 16, 0.72)', border: '1px solid var(--border-primary)', borderRadius: '12px', padding: '14px' }}>
+              <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>
+                ⚡ Live Deals &amp; Esports Pulse
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
+                <Link
+                  to="/esports"
+                  style={{ textDecoration: 'none', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}
+                >
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444', flexShrink: 0 }} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {carouselEsports[0] ? `${carouselEsports[0].team1} vs ${carouselEsports[0].team2}` : 'Live Esports Matches'}
+                    </div>
+                    <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                      {carouselEsports[0]?.league || 'PandaScore Live'}
+                    </div>
+                  </div>
+                </Link>
+                <Link
+                  to="/reviews"
+                  style={{ textDecoration: 'none', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', minWidth: 0 }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {carouselDeals[0] ? `DEAL: ${carouselDeals[0].title}` : 'Top PC Game Deals'}
+                    </div>
+                    <div style={{ fontSize: '10px', color: '#22c55e', fontWeight: 700 }}>
+                      {carouselDeals[0] ? `$${carouselDeals[0].salePrice} (-${Math.round(Number(carouselDeals[0].savings) || 0)}%)` : 'CheapShark Live'}
+                    </div>
+                  </div>
+                </Link>
+              </div>
+            </div>
           </div>
         </section>
 
