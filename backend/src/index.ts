@@ -1796,13 +1796,14 @@ app.get('/api/v1/content', async (req, res) => {
  */
 app.get('/api/v1/discover', async (req, res) => {
   try {
-    const { region = 'IN', category = 'all', page = '1', limit = '20', search } = req.query;
+    const { region = 'IN', category = 'all', page = '1', limit = '20', search, refresh } = req.query;
     const result = await discoverContent({
       region: String(region),
       category: String(category),
       page: parseInt(String(page), 10) || 1,
       limit: parseInt(String(limit), 10) || 20,
       search: typeof search === 'string' ? search : undefined,
+      refresh: refresh === '1' || refresh === 'true',
     });
     void persistDiscoveredArticles(result.items);
     res.json({

@@ -249,12 +249,13 @@ export async function fetchGoogleNews(
   region: string,
   category?: string,
   searchQuery?: string,
+  refresh?: boolean,
 ): Promise<DiscoveredItem[]> {
   const cacheKey = `${region}|${category || 'all'}|${searchQuery || 'none'}`;
   const cached = googleNewsCache.get(cacheKey);
   const now = Date.now();
 
-  if (cached && now - cached.fetchedAt < GOOGLE_NEWS_CACHE_TTL) {
+  if (!refresh && cached && now - cached.fetchedAt < GOOGLE_NEWS_CACHE_TTL) {
     return cached.items;
   }
 
@@ -393,21 +394,23 @@ export async function discoverContent({
   page = 1,
   limit = 20,
   search,
+  refresh = false,
 }: {
   region?: string;
   category?: string;
   page?: number;
   limit?: number;
   search?: string;
+  refresh?: boolean;
 }): Promise<DiscoverResult> {
   const pageNum = Math.max(1, page);
   const limitNum = Math.max(1, Math.min(100, limit));
   const offset = (pageNum - 1) * limitNum;
 
-  // Fetch GNews first when GNEWS_API_KEY is configured (provides real article images)
+  // Fetch GNews first when GNEWS_API_KEY is configured (provides real article images) for page 1
   let newsItems: DiscoveredItem[] = [];
-  if (process.env.GNEWS_API_KEY) {
-    const gnewsItems = await fetchGNewsDiscover({ region, category, limit: limitNum, search });
+  if (process.env.GNEWS_API_KEY && pageNum === 1) {
+    const gnewsItems = await fetchGNewsDiscover({ region, category, limit: limitNum, search, refresh });
     if (gnewsItems.length > 0) {
       const trends = await fetchGoogleTrends(region);
       const items: DiscoveredItem[] = gnewsItems.map((g) => ({
@@ -423,7 +426,7 @@ export async function discoverContent({
         region,
         isTrending: g.isTrending,
       }));
-      const pagedItems = items.slice(offset, offset + limitNum);
+      const pagedItems = items.slice(0, limitNum);
       await enrichItemsWithImages(pagedItems, 12);
       return {
         items: pagedItems,
@@ -432,7 +435,7 @@ export async function discoverContent({
         page: pageNum,
         limit: limitNum,
         total: items.length,
-        hasMore: offset + limitNum < items.length,
+        hasMore: true,
         sourceHealth: getSourceHealth(),
       };
     }
@@ -443,7 +446,7 @@ export async function discoverContent({
     category && category !== 'all' ? [category] : Object.keys(CATEGORY_TOPICS);
 
   const fetchResults = await Promise.allSettled(
-    categoriesToFetch.map((cat) => fetchGoogleNews(region, cat, search))
+    categoriesToFetch.map((cat) => fetchGoogleNews(region, cat, search, refresh))
   );
 
   fetchResults.forEach((result, idx) => {

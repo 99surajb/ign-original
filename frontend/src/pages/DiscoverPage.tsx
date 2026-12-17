@@ -12,10 +12,12 @@ interface WidgetData {
   value: string;
   icon: string;
   color: string;
+  to?: string;
 }
 
 const CATEGORY_PILLS = [
   'All',
+  'Saved',
   'Gaming',
   'AI',
   'Tech',
@@ -47,9 +49,12 @@ export default function DiscoverPage() {
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [widgets, setWidgets] = useState<WidgetData[]>([]);
+  const [dailyBriefing, setDailyBriefing] = useState<string[]>([]);
+  const [speaking, setSpeaking] = useState(false);
   const [trendingVideos, setTrendingVideos] = useState<any[]>([]);
   const [trendingGames, setTrendingGames] = useState<any[]>([]);
   const [topInterests] = useState<string[]>(() => getTopInterests(3));
@@ -60,7 +65,13 @@ export default function DiscoverPage() {
   }, []);
 
   const fetchDiscover = useCallback(
-    async (newPage: number, append: boolean) => {
+    async (newPage: number, append: boolean, forceRefresh = false) => {
+      if (categoryFilter === 'Saved') {
+        setLoading(false);
+        setLoadingMore(false);
+        setHasMore(false);
+        return;
+      }
       if (newPage === 1) setLoading(true);
       else setLoadingMore(true);
       try {
@@ -71,26 +82,37 @@ export default function DiscoverPage() {
           const tItems = Array.isArray(tRes?.items) ? tRes.items : [];
           setDiscoverItems((prev) => (append ? [...prev, ...tItems] : tItems));
           setHasMore(Boolean(tRes?.hasMore));
-          setPage(newPage);
           return;
         }
-        const res = await api.getDiscover({
+        const params = new URLSearchParams({
           region: discoverRegion,
-          category: categoryFilter === 'All' ? undefined : categoryFilter,
-          page: newPage,
-          limit: 15,
+          page: String(newPage),
+          limit: '15',
         });
+        if (categoryFilter !== 'All') params.set('category', categoryFilter);
+        if (forceRefresh) params.set('refresh', '1');
+
+        const res = await fetch(`/api/v1/discover?${params.toString()}`).then((r) => r.json());
+        const items = Array.isArray(res?.items) ? res.items : [];
         if (append) {
-          setDiscoverItems((prev) => [...prev, ...(res.items || [])]);
+          setDiscoverItems((prev) => {
+            const seen = new Set(prev.map((x) => x.slug));
+            const next = items.filter((x: any) => x.slug && !seen.has(x.slug));
+            return [...prev, ...next];
+          });
         } else {
-          setDiscoverItems(res.items || []);
+          setDiscoverItems(items);
+          if (items.length > 0) {
+            setDailyBriefing(items.slice(0, 3).map((x: any) => x.title));
+          }
         }
-        setHasMore(!!res.hasMore);
+        setHasMore(Boolean(res?.hasMore));
       } catch (err) {
         console.error('Discover fetch failed:', err);
       } finally {
-        if (newPage === 1) setLoading(false);
-        else setLoadingMore(false);
+        setLoading(false);
+        setLoadingMore(false);
+        setRefreshing(false);
       }
     },
     [discoverRegion, categoryFilter]
@@ -100,141 +122,171 @@ export default function DiscoverPage() {
     try {
       const res = await api.getTrends({ region: discoverRegion });
       setDiscoverTrends(res.trends || []);
-    } catch (err) {
-      console.error('Trends fetch failed:', err);
+    } catch {
+      // Non-fatal
     }
   }, [discoverRegion]);
 
   const fetchWidgets = useCallback(async () => {
     try {
-      // Sports highlight
-      const sportsRes = await api.getContent({
-        category: 'sports',
-        limit: 3,
-      });
-      const topSports = sportsRes.data?.[0];
-      // Business deals
-      const bizRes = await api.getContent({
-        category: 'business',
-        limit: 3,
-      });
-      const topBiz = bizRes.data?.[0];
+      const [sportsRes, bizRes, weatherRes] = await Promise.allSettled([
+        fetch('/api/v1/feeds/sports').then((r) => r.json()),
+        api.getContent({ category: 'business', limit: 2 }),
+        fetch('https://api.open-meteo.com/v1/forecast?latitude=18.52&longitude=73.85&current_weather=true').then((r) => r.json()),
+      ]);
 
       const widgetData: WidgetData[] = [];
-      if (topSports) {
+      if (sportsRes.status === 'fulfilled') {
+        const matches: any[] = Array.isArray(sportsRes.value?.matches) ? sportsRes.value.matches : [];
+        const cricket = matches.find((m) => m.sport === 'Cricket');
+        const footballOrNba = matches.find((m) => m.sport === 'Football' || m.sport === 'Basketball');
+
         widgetData.push({
-          title: 'Sports Highlight',
-          subtitle: topSports.category?.name || 'Sports',
-          value: topSports.title,
-          icon: '⚽',
+          title: cricket ? `LIVE CRICKET • ${cricket.league}` : 'LIVE CRICKET',
+          subtitle: cricket ? `${cricket.team1} vs ${cricket.team2}` : 'Global Cricket Center',
+          value: cricket ? (cricket.statusDetail || cricket.name) : 'Scores & Fixtures →',
+          icon: '🏏',
           color: '#f59e0b',
+          to: '/sports',
+        });
+
+        widgetData.push({
+          title: footballOrNba ? `${footballOrNba.sport.toUpperCase()} • ${footballOrNba.league}` : 'FOOTBALL & NBA',
+          subtitle: footballOrNba ? `${footballOrNba.team1} vs ${footballOrNba.team2}` : 'Live Global Scores',
+          value:
+            footballOrNba && footballOrNba.score1 !== null && footballOrNba.score2 !== null && footballOrNba.status !== 'upcoming'
+              ? `${footballOrNba.score1} - ${footballOrNba.score2} (${footballOrNba.statusDetail || 'LIVE'})`
+              : footballOrNba?.statusDetail || 'Match Center →',
+          icon: '⚽',
+          color: '#22c55e',
+          to: '/sports',
         });
       }
-      if (topBiz) {
+
+      if (bizRes.status === 'fulfilled' && bizRes.value?.data?.[0]) {
         widgetData.push({
-          title: 'Market Watch',
-          subtitle: topBiz.category?.name || 'Business',
-          value: topBiz.title,
+          title: 'MARKET WATCH',
+          subtitle: 'Business & Tech',
+          value: bizRes.value.data[0].title,
           icon: '📈',
           color: '#10b981',
+          to: `/articles/${bizRes.value.data[0].slug}`,
         });
       }
-      // Weather placeholder via Open-Meteo (Pune, India)
-      widgetData.push({
-        title: 'Weather Pune, IN',
-        subtitle: 'Live via Open-Meteo',
-        value: '32°C • Sunny',
-        icon: '☀️',
-        color: '#3b82f6',
-      });
+
+      if (weatherRes.status === 'fulfilled' && weatherRes.value?.current_weather) {
+        const temp = weatherRes.value.current_weather.temperature;
+        const code = weatherRes.value.current_weather.weathercode;
+        const condition = code === 0 ? 'Clear' : code < 4 ? 'Partly Cloudy' : code < 60 ? 'Foggy' : 'Rain';
+        widgetData.push({
+          title: `WEATHER ${discoverRegion}`,
+          subtitle: 'Live via Open-Meteo',
+          value: `${temp}°C • ${condition}`,
+          icon: '☀️',
+          color: '#38bdf8',
+        });
+      }
 
       setWidgets(widgetData);
-    } catch (err) {
-      console.error('Widgets fetch failed:', err);
+    } catch {
+      // Non-fatal
     }
   }, [discoverRegion]);
 
-  const handleRegionChange = (region: string) => {
-    setDiscoverRegion(region);
-    setPage(1);
-    setDiscoverItems([]);
-  };
-
-  const handleCategoryChange = (cat: string) => {
-    setCategoryFilter(cat);
-    setPage(1);
-    setDiscoverItems([]);
-  };
-
-  const loadMore = () => {
-    if (loadingMore || !hasMore) return;
-    setPage((prev) => prev + 1);
-  };
-
   useEffect(() => {
-    fetchDiscover(1, false);
-    fetchTrends();
-    fetchWidgets();
+    setPage(1);
+    void fetchDiscover(1, false, false);
+    void fetchTrends();
+    void fetchWidgets();
   }, [discoverRegion, categoryFilter, fetchDiscover, fetchTrends, fetchWidgets]);
 
-  // IntersectionObserver for infinite scroll
-  useEffect(() => {
-    if (!hasMore || loadingMore) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadMore();
-        }
-      },
-      { threshold: 0.1 }
-    );
-    const sentinel = document.getElementById('discover-sentinel');
-    if (sentinel) observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [hasMore, loadingMore]);
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setPage(1);
+    void fetchDiscover(1, false, true);
+    void fetchTrends();
+    void fetchWidgets();
+  };
 
-  useEffect(() => {
-    fetchDiscover(page, page > 1);
-  }, [page, fetchDiscover]);
+  const handleLoadMore = () => {
+    if (loadingMore || !hasMore) return;
+    const next = page + 1;
+    setPage(next);
+    void fetchDiscover(next, true, false);
+  };
+
+  const toggleAudioBriefing = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || dailyBriefing.length === 0) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const utter = new SpeechSynthesisUtterance(`TORN RING Daily Briefing. ${dailyBriefing.join('. ')}`);
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+    setSpeaking(true);
+  };
+
+  const displayedItems =
+    categoryFilter === 'Saved'
+      ? discoverItems.filter((it) => localStorage.getItem(`torn_ring_bookmark_${it.slug || `item-${it.id}`}`) === '1')
+      : discoverItems;
+
+  const leadItem = displayedItems[0];
+  const gridItems = displayedItems.slice(1);
 
   return (
     <AppShell>
-      <main className="discover-page" style={{ minHeight: '100vh', backgroundColor: 'var(--bg-primary)' }}>
-        {/* Top Widget Strip */}
-        <section className="widget-strip" style={{ padding: 'var(--space-6) var(--space-8)', gap: 'var(--space-4)', overflowX: 'auto', display: 'flex', marginBottom: 'var(--space-8)' }}>
-          {widgets.map((w, i) => (
-            <div
-              key={`widget-${i}`}
-              style={{
-                flex: '0 0 auto',
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-primary)',
-                borderRadius: 'var(--radius-xl)',
-                padding: 'var(--space-4)',
-                minWidth: '200px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-1)',
-              }}
-            >
-              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: w.color, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {w.icon} {w.title}
-              </div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-1)' }}>{w.subtitle}</div>
-              <div style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)' }}>{w.value}</div>
-            </div>
-          ))}
-        </section>
+      <main className="discover-page" style={{ minHeight: '100vh', backgroundColor: 'var(--bg-primary)', paddingBottom: 'var(--space-10)' }}>
+        {/* 1. Live Pulse Bar (Cricket, Football/NBA, Market, Weather) */}
+        <section style={{ padding: 'var(--space-5) var(--space-4) 0', maxWidth: 'var(--container-xl)', margin: '0 auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: 'var(--space-6)' }}>
+            {widgets.map((w, i) => {
+              const cardContent = (
+                <div
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-primary)',
+                    borderRadius: '12px',
+                    padding: '12px 14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    height: '100%',
+                  }}
+                >
+                  <div style={{ fontSize: '10px', fontWeight: 800, color: w.color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    {w.icon} {w.title}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {w.subtitle}
+                  </div>
+                  <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {w.value}
+                  </div>
+                </div>
+              );
+              return w.to ? (
+                <Link key={i} to={w.to} style={{ textDecoration: 'none' }}>
+                  {cardContent}
+                </Link>
+              ) : (
+                <div key={i}>{cardContent}</div>
+              );
+            })}
+          </div>
 
-        {/* Header: Region + Trends */}
-        <section className="discover-header" style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-6)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
+          {/* 2. Header: Region + Top Refresh Feed + For You */}
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
             <div>
-              <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-4xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', margin: 0 }}>
+              <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-4xl)', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.02em', margin: 0 }}>
                 DISCOVER
               </h1>
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: '4px', letterSpacing: '0.04em' }}>
-                🔥 TRENDING NOW • LIVE GOOGLE NEWS &amp; TRENDS
+                🔥 TRENDING NOW • LIVE NEWS, SPORTS &amp; AI BRIEFINGS
               </div>
               {topInterests.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
@@ -245,7 +297,7 @@ export default function DiscoverPage() {
                     <button
                       key={interest}
                       type="button"
-                      onClick={() => handleCategoryChange(interest.charAt(0).toUpperCase() + interest.slice(1))}
+                      onClick={() => setCategoryFilter(interest.charAt(0).toUpperCase() + interest.slice(1))}
                       style={{
                         padding: '2px 10px',
                         borderRadius: '999px',
@@ -264,275 +316,232 @@ export default function DiscoverPage() {
                 </div>
               )}
             </div>
-            <div style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: '999px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
-              {REGIONS.map((r) => (
-                <button
-                  key={r.value}
-                  onClick={() => handleRegionChange(r.value)}
-                  style={{
-                    fontSize: 'var(--text-xs)',
-                    fontWeight: 600,
-                    color: discoverRegion === r.value ? '#ffffff' : 'var(--text-secondary)',
-                    backgroundColor: discoverRegion === r.value ? 'var(--color-primary)' : 'transparent',
-                    border: 'none',
-                    padding: '6px 12px',
-                    borderRadius: '999px',
-                    cursor: 'pointer',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                  }}
-                >
-                  {r.label}
-                </button>
-              ))}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--color-primary)',
+                  background: 'rgba(191,19,19,0.14)',
+                  color: '#fff',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {refreshing ? 'Refreshing...' : '↻ Refresh Feed'}
+              </button>
+
+              <div style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: '999px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+                {REGIONS.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    onClick={() => setDiscoverRegion(r.value)}
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      color: discoverRegion === r.value ? '#ffffff' : 'var(--text-secondary)',
+                      backgroundColor: discoverRegion === r.value ? 'var(--color-primary)' : 'transparent',
+                      border: 'none',
+                      padding: '5px 12px',
+                      borderRadius: '999px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Rising Trends Pills */}
           {discoverTrends.length > 0 && (
-            <div style={{ marginTop: 'var(--space-6)' }}>
-              <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-2)', display: 'block' }}>
-                Rising Trends
-              </span>
-              <div style={{ display: 'flex', gap: 'var(--space-2)', animation: 'marquee 20s linear infinite' }}>
-                {discoverTrends.slice(0, 10).map((trend, i) => (
-                  <button
-                    key={`trend-${i}`}
-                    onClick={() => {
-                      setCategoryFilter('All');
-                      fetchDiscover(1, false);
-                    }}
-                    style={{
-                      fontSize: 'var(--text-xs)',
-                      fontWeight: 'var(--font-weight-medium)',
-                      color: 'var(--text-primary)',
-                      backgroundColor: 'var(--bg-surface)',
-                      border: '1px solid var(--border-primary)',
-                      borderRadius: 'var(--radius-lg)',
-                      padding: 'var(--space-0.5) var(--space-2)',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
+            <div style={{ marginBottom: 'var(--space-4)' }}>
+              <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '6px' }}>
+                RISING TRENDS
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {discoverTrends.slice(0, 10).map((t: any, idx: number) => (
+                  <span
+                    key={idx}
+                    style={{ fontSize: '11px', fontWeight: 600, padding: '4px 10px', borderRadius: '999px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', color: 'var(--text-secondary)' }}
                   >
-                    #{trend.query}
-                  </button>
+                    #{t.query}
+                  </span>
                 ))}
               </div>
             </div>
           )}
-        </section>
 
-        {/* Category Filter Pills */}
-        <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-8)' }}>
-          <div style={{ display: 'flex', gap: 'var(--space-2)', overflowX: 'auto', paddingBottom: 'var(--space-2)' }}>
+          {/* Category Pills + Saved */}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: 'var(--space-6)' }}>
             {CATEGORY_PILLS.map((cat) => (
               <button
                 key={cat}
-                onClick={() => handleCategoryChange(cat)}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
                 style={{
-                  fontSize: 'var(--text-xs)',
-                  fontWeight: 'var(--font-weight-medium)',
-                  color: categoryFilter === cat ? '#ffffff' : 'var(--text-secondary)',
-                  backgroundColor: categoryFilter === cat ? 'var(--color-primary)' : 'transparent',
-                  border: 'none',
-                  padding: 'var(--space-0.5) var(--space-2)',
-                  borderRadius: 'var(--radius-full)',
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--border-primary)',
+                  background: categoryFilter === cat ? 'var(--color-primary)' : 'var(--bg-surface)',
+                  color: categoryFilter === cat ? '#fff' : 'var(--text-secondary)',
+                  fontSize: '11px',
+                  fontWeight: 700,
                   cursor: 'pointer',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  whiteSpace: 'nowrap',
                 }}
               >
-                {cat}
+                {cat === 'Saved' ? '★ Saved' : cat}
               </button>
             ))}
           </div>
-        </section>
 
-        {/* Bento Hero + Top 5 Trending Stories */}
-        {discoverItems.length > 0 && (
-          <section
-            style={{
-              padding: '0 var(--space-8)',
-              marginBottom: 'var(--space-8)',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: 'var(--space-5)',
-            }}
-          >
-            {/* Featured Discovery Hero */}
-            <Link
-              to={`/articles/${discoverItems[0].slug || `item-${discoverItems[0].id}`}`}
-              style={{
-                position: 'relative',
-                minHeight: '340px',
-                borderRadius: 'var(--radius-xl)',
-                overflow: 'hidden',
-                border: '1px solid var(--border-primary)',
-                background: 'linear-gradient(135deg, #1a1d24 0%, #0f1115 100%)',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'flex-end',
-                textDecoration: 'none',
-              }}
-            >
-              {discoverItems[0].imageUrl && (
-                <img
-                  src={discoverItems[0].imageUrl}
-                  alt={discoverItems[0].title}
-                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              )}
-              <div
-                style={{
-                  position: 'relative',
-                  zIndex: 1,
-                  padding: 'var(--space-6)',
-                  background: 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.55) 60%, transparent 100%)',
-                }}
-              >
-                <span style={{ display: 'inline-block', fontSize: '11px', fontWeight: 700, background: 'var(--color-primary)', color: '#fff', padding: '3px 10px', borderRadius: '999px', marginBottom: '10px', textTransform: 'uppercase' }}>
-                  🔥 Featured Discovery
-                </span>
-                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, color: '#fff', margin: '0 0 8px 0', lineHeight: 1.25 }}>
-                  {discoverItems[0].title}
-                </h2>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'rgba(255,255,255,0.75)' }}>
-                  {discoverItems[0].sourceName || 'TORN RING Editorial'} • {discoverItems[0].category || 'News'}
-                </div>
-              </div>
-            </Link>
-
-            {/* Top 5 Trending Stories */}
+          {/* 3. AI Daily Briefing Card */}
+          {dailyBriefing.length > 0 && (
             <div
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-primary)',
-                borderRadius: 'var(--radius-xl)',
-                padding: 'var(--space-5)',
+                marginBottom: 'var(--space-6)',
+                padding: '16px 20px',
+                borderRadius: '14px',
+                border: '1px solid rgba(229,9,20,0.4)',
+                background: 'linear-gradient(135deg, rgba(229,9,20,0.12) 0%, var(--bg-surface) 100%)',
+                boxShadow: '0 0 24px rgba(229,9,20,0.1)',
               }}
             >
-              <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-4)' }}>
-                🔥 Top 5 Trending Stories
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 900, color: '#ff5a5a', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  ✦ AI Daily Briefing • Top {dailyBriefing.length} Takeaways
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleAudioBriefing}
+                  style={{ padding: '4px 12px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {speaking ? '⏹ Stop Audio' : '🔊 Listen to Briefing'}
+                </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                {discoverItems.slice(1, 6).map((item, idx) => (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                {dailyBriefing.map((line, i) => (
+                  <div key={i} style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.45, display: 'flex', gap: '8px' }}>
+                    <span style={{ color: 'var(--color-primary)', fontWeight: 900 }}>0{i + 1}</span>
+                    <span>{line}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 4. Trending Videos & Games Mini Strips */}
+          {trendingVideos.length > 0 && (
+            <div style={{ marginBottom: 'var(--space-6)' }}>
+              <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>
+                ▶ Trending Videos &amp; Clips
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px' }}>
+                {trendingVideos.slice(0, 4).map((v: any, i: number) => (
                   <Link
-                    key={`top5-${item.slug || idx}`}
-                    to={`/articles/${item.slug || `item-${item.id}`}`}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 'var(--space-3)',
-                      textDecoration: 'none',
-                      paddingBottom: idx < 4 ? 'var(--space-3)' : 0,
-                      borderBottom: idx < 4 ? '1px solid var(--border-primary)' : 'none',
-                    }}
+                    key={v.id || i}
+                    to="/videos"
+                    style={{ textDecoration: 'none', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)' }}
                   >
-                    <span style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 800, color: 'var(--color-primary)', minWidth: '24px' }}>
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.35 }}>
-                      {item.title}
-                    </span>
+                    <div style={{ aspectRatio: '16/9', background: '#111' }}>
+                      {v.posterImageUrl && <img src={v.posterImageUrl} alt={v.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                    </div>
+                    <div style={{ padding: '8px 10px', fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {v.title}
+                    </div>
                   </Link>
                 ))}
               </div>
             </div>
-          </section>
-        )}
+          )}
 
-        {/* Trending Videos & Clips */}
-        {trendingVideos.length > 0 && (
-          <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-8)' }}>
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
-              ▶ Trending Videos &amp; Clips
+          {trendingGames.length > 0 && (
+            <div style={{ marginBottom: 'var(--space-8)' }}>
+              <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>
+                🎮 Trending Games &amp; Hype Meter
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px' }}>
+                {trendingGames.slice(0, 5).map((g: any, i: number) => (
+                  <Link
+                    key={g.slug || i}
+                    to={`/games/${g.slug}`}
+                    style={{ textDecoration: 'none', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)' }}
+                  >
+                    <div style={{ aspectRatio: '16/9', background: '#111' }}>
+                      {g.coverImageUrl && <img src={g.coverImageUrl} alt={g.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                    </div>
+                    <div style={{ padding: '8px 10px' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {g.title}
+                      </div>
+                      <div style={{ fontSize: '10px', color: 'var(--color-primary)', fontWeight: 700, marginTop: '2px' }}>
+                        🔥 Hype: {g.metacriticScore || (g.rating ? Math.round(g.rating * 20) : 82)}%
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'var(--space-4)' }}>
-              {trendingVideos.map((v: any, idx: number) => (
-                <Link
-                  key={`vid-${v.id || idx}`}
-                  to={`/videos/${v.id || v.slug || ''}`}
-                  style={{ display: 'block', borderRadius: 'var(--radius-lg)', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', textDecoration: 'none' }}
-                >
-                  <div style={{ position: 'relative', aspectRatio: '16/9', background: '#111' }}>
-                    {(v.posterImageUrl || v.thumbnailUrl) && (
-                      <img src={v.posterImageUrl || v.thumbnailUrl} alt={v.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    )}
-                  </div>
-                  <div style={{ padding: 'var(--space-3)', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.35 }}>
-                    {v.title}
-                  </div>
-                </Link>
-              ))}
+          )}
+
+          {/* 5. Magazine Lead Story + 3-Column Discover Grid */}
+          {loading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-12)' }}>
+              <LoadingSpinner size="lg" label="Loading Discover feed..." />
             </div>
-          </section>
-        )}
-
-        {/* Trending Games & Hype Meter */}
-        {trendingGames.length > 0 && (
-          <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-8)' }}>
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 800, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
-              🎮 Trending Games &amp; Hype Meter
+          ) : displayedItems.length === 0 ? (
+            <div style={{ padding: 'var(--space-10)', textAlign: 'center', color: 'var(--text-muted)' }}>
+              {categoryFilter === 'Saved'
+                ? 'No saved stories yet. Click ☆ Save on any card to bookmark it here.'
+                : 'No stories found for this filter. Try Refresh Feed or switch region.'}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-4)' }}>
-              {trendingGames.map((g: any, idx: number) => (
-                <Link
-                  key={`game-${g.slug || idx}`}
-                  to={`/games/${g.slug}`}
-                  style={{ display: 'block', borderRadius: 'var(--radius-lg)', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', textDecoration: 'none' }}
-                >
-                  <div style={{ aspectRatio: '16/9', background: '#111' }}>
-                    {g.coverImageUrl && (
-                      <img src={g.coverImageUrl} alt={g.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    )}
-                  </div>
-                  <div style={{ padding: 'var(--space-3)' }}>
-                    <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>{g.title}</div>
-                    {g.rating && (
-                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-primary)', fontWeight: 600 }}>🔥 Hype: {g.rating}%</div>
-                    )}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
+          ) : (
+            <>
+              {leadItem && (
+                <div style={{ marginBottom: 'var(--space-6)' }}>
+                  <DiscoverCard item={leadItem} index={0} />
+                </div>
+              )}
 
-        {/* Discover Story Cards Grid */}
-        <section style={{ padding: '0 var(--space-8)', marginBottom: 'var(--space-10)' }}>
-          <div className="discover-grid">
-            {discoverItems.slice(6).map((item, i) => (
-              <DiscoverCard key={`discover-${item.id || item.slug || i}`} item={item} index={i + 6} />
-            ))}
-          </div>
-        </section>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--space-6)' }}>
+                {gridItems.map((item, idx) => (
+                  <DiscoverCard key={`${item.slug || item.id}-${idx}`} item={item} index={idx + 1} />
+                ))}
+              </div>
+            </>
+          )}
 
-        {/* Load More / Loading Sentinel */}
-        <div id="discover-sentinel" style={{ height: '1px', width: '1px', opacity: 0 }} />
-        {loadingMore ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-6)' }}>
-            <LoadingSpinner size="sm" label="Loading more…" />
-          </div>
-        ) : !hasMore && discoverItems.length > 0 ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-6)', color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>
-            You’re caught up — refresh or switch region for more stories.
-          </div>
-        ) : null}
-
-        <section style={{ padding: '0 var(--space-4) var(--space-8)' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+          {/* 6. Load More + Bottom Controls */}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', marginTop: 'var(--space-8)' }}>
+            {hasMore && categoryFilter !== 'Saved' && (
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                style={{ padding: '10px 24px', borderRadius: '999px', border: 'none', background: 'var(--color-primary)', color: '#fff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                {loadingMore ? 'Loading more...' : 'Load More Stories'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => fetchDiscover(1, false)}
-              style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
+              onClick={handleRefresh}
+              disabled={refreshing}
+              style={{ padding: '10px 20px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
             >
-              ↻ Refresh Feed
+              {refreshing ? 'Refreshing...' : '↻ Refresh Feed'}
             </button>
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              style={{ padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 600, cursor: 'pointer' }}
+              style={{ padding: '10px 20px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
             >
               Back to Top ↑
             </button>
@@ -542,5 +551,3 @@ export default function DiscoverPage() {
     </AppShell>
   );
 }
-
-DiscoverPage.displayName = 'DiscoverPage';

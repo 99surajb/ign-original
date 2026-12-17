@@ -52,6 +52,7 @@ export async function fetchGNewsDiscover(options: {
   category?: string;
   limit?: number;
   search?: string;
+  refresh?: boolean;
 }): Promise<GNewsArticle[]> {
   const apiKey = process.env.GNEWS_API_KEY;
   if (!apiKey) return [];
@@ -61,7 +62,7 @@ export async function fetchGNewsDiscover(options: {
   const catKey = (options.category || 'all').toLowerCase();
   const cacheKey = `${region}:${catKey}:${options.search || ''}`;
   const cached = gnewsCache.get(cacheKey);
-  if (cached && Date.now() < cached.expiresAt) {
+  if (!options.refresh && cached && Date.now() < cached.expiresAt) {
     return cached.items;
   }
   const mapped = CATEGORY_MAP[catKey] || { category: 'general' };
