@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoadingSpinner, EmptyState, ErrorState } from '@/components';
 
@@ -61,10 +61,13 @@ export default function MediaDetailPage() {
 
   const API_ENDPOINTS: Record<string, string> = {
     anime: `/api/v1/anime/${slug}`,
-    movie: `/api/v1/movies/${slug}`,
-    tv: `/api/v1/tv/${slug}`,
+    movie: `/api/v1/movies/detail/${slug}`,
+    tv: `/api/v1/tv/detail/${slug}`,
     esports: `/api/v1/esports/${slug}`,
   };
+
+  const [relatedNews, setRelatedNews] = useState<any[]>([]);
+  const [activeVideoKey, setActiveVideoKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!slug) return;
@@ -84,8 +87,28 @@ export default function MediaDetailPage() {
         }
         const data = await res.json();
         if (mounted && data.data) {
-          setMedia(data.data);
+          const d = data.data;
+          const normalized: MediaDetail = {
+            ...d,
+            excerpt: d.excerpt || d.overview || '',
+            body: d.body || d.overview || '',
+            imageUrl: d.imageUrl || d.posterUrl,
+            backdropImageUrl: d.backdropImageUrl || d.backdropUrl,
+            publishedAt: d.publishedAt || d.releaseDate,
+            score: d.score ?? (d.rating ? Math.round(d.rating * 10) : null),
+            director: d.director || (Array.isArray(d.directors) ? d.directors.join(', ') : null),
+            type: d.type || pathType,
+            author: d.author || { displayName: 'TORN RING' },
+            sourceName: d.sourceName || 'TMDB',
+          };
+          setMedia(normalized);
           setError(null);
+          if (normalized.title) {
+            fetch(`/api/v1/discover?search=${encodeURIComponent(normalized.title)}&limit=4`)
+              .then((r) => r.json())
+              .then((j) => setRelatedNews(Array.isArray(j?.items) ? j.items : []))
+              .catch(() => {});
+          }
         }
       } catch (err: any) {
         if (mounted) {
@@ -361,6 +384,123 @@ export default function MediaDetailPage() {
                   allow="autoplay; encrypted-media; picture-in-picture"
                   allowFullScreen
                 />
+              </div>
+            </section>
+          )}
+
+          {/* Top Cast (Clickable Actor Portraits → /person/:id) */}
+          {Array.isArray((media as any).cast) && (media as any).cast.length > 0 && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+                Top Cast
+              </h2>
+              <div style={{ display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '8px' }}>
+                {(media as any).cast.map((actor: any) => (
+                  <Link
+                    key={actor.id}
+                    to={`/person/${actor.id}`}
+                    style={{ width: '120px', flex: '0 0 120px', textDecoration: 'none', textAlign: 'center' }}
+                  >
+                    <div style={{ width: '110px', height: '110px', margin: '0 auto 8px', borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--border-primary)', background: '#1a1d24' }}>
+                      {actor.image ? (
+                        <img src={actor.image} alt={actor.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '20px', fontWeight: 700 }}>
+                          {actor.name?.[0] || '?'}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.25 }}>{actor.name}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>{actor.character}</div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Official Videos */}
+          {Array.isArray((media as any).videos) && (media as any).videos.length > 0 && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+                Official Videos
+              </h2>
+              {activeVideoKey && (
+                <div style={{ maxWidth: '640px', aspectRatio: '16/9', borderRadius: '10px', overflow: 'hidden', marginBottom: '16px', border: '1px solid var(--border-primary)' }}>
+                  <iframe
+                    src={`https://www.youtube.com/embed/${activeVideoKey}?autoplay=1`}
+                    title="Official Video"
+                    style={{ width: '100%', height: '100%', border: 0 }}
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '8px' }}>
+                {(media as any).videos.map((v: any) => (
+                  <button
+                    key={v.id || v.key}
+                    type="button"
+                    onClick={() => setActiveVideoKey(v.key)}
+                    style={{ width: '220px', flex: '0 0 220px', textAlign: 'left', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', padding: 0, cursor: 'pointer' }}
+                  >
+                    <div style={{ position: 'relative', aspectRatio: '16/9', background: '#000' }}>
+                      <img src={`https://img.youtube.com/vi/${v.key}/hqdefault.jpg`} alt={v.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '26px', background: 'rgba(0,0,0,0.35)' }}>▶</span>
+                    </div>
+                    <div style={{ padding: '8px', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>{v.name}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Similar & Recommendations */}
+          {[
+            { label: 'Similar Titles', list: (media as any).similar },
+            { label: 'Recommendations', list: (media as any).recommendations },
+          ].map(
+            (sec) =>
+              Array.isArray(sec.list) &&
+              sec.list.length > 0 && (
+                <section key={sec.label} style={{ marginBottom: 'var(--space-8)' }}>
+                  <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+                    {sec.label}
+                  </h2>
+                  <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '8px' }}>
+                    {sec.list.map((item: any) => (
+                      <Link
+                        key={item.id}
+                        to={`/${item.mediaType === 'tv' ? 'tv' : 'movies'}/${item.slug}`}
+                        style={{ width: '145px', flex: '0 0 145px', textDecoration: 'none' }}
+                      >
+                        <div style={{ aspectRatio: '2/3', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: '#111', marginBottom: '6px' }}>
+                          {item.posterUrl && <img src={item.posterUrl} alt={item.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                        </div>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</div>
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )
+          )}
+
+          {/* Related Articles & Latest News */}
+          {relatedNews.length > 0 && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+                Related Articles &amp; Latest News
+              </h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '14px' }}>
+                {relatedNews.map((n: any, idx: number) => (
+                  <Link
+                    key={n.slug || idx}
+                    to={`/articles/${n.slug}`}
+                    style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', textDecoration: 'none' }}
+                  >
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '4px' }}>{n.sourceName || 'News'}</div>
+                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.35 }}>{n.title}</div>
+                  </Link>
+                ))}
               </div>
             </section>
           )}
