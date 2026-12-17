@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { sql } from 'drizzle-orm';
 import { db } from '../db/index';
 import { persistDiscoveredArticles } from '../lib/article-store';
+import { getWatchdogReport, runWatchdogSweep } from '../lib/watchdog';
 
 export const feedsRouter = Router();
 
@@ -418,4 +419,13 @@ feedsRouter.post('/api/v1/subscribe', async (req, res) => {
     console.warn('[subscribe] db fallback:', err);
     return res.json({ ok: true, email, message: 'Subscribed to TORN RING daily briefing!' });
   }
+});
+
+feedsRouter.get('/api/v1/watchdog/status', (_req, res) => {
+  return res.json({ data: getWatchdogReport() });
+});
+
+feedsRouter.post('/api/v1/watchdog/run', async (_req, res) => {
+  const result = await runWatchdogSweep();
+  return res.json({ data: result });
 });

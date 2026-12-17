@@ -7,6 +7,8 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [stats, setStats] = useState({ content: 0, categories: 0, users: 0 });
+  const [watchdog, setWatchdog] = useState<any>(null);
+  const [runningWatchdog, setRunningWatchdog] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -19,15 +21,17 @@ export default function AdminDashboardPage() {
     async function loadStats() {
       try {
         setLoading(true);
-        const [contentRes, categoriesRes] = await Promise.all([
+        const [contentRes, categoriesRes, wdRes] = await Promise.all([
           fetch('/api/v1/content?limit=1').then((r) => r.json()),
           fetch('/api/v1/categories').then((r) => r.json()),
+          fetch('/api/v1/watchdog/status').then((r) => r.json()).catch(() => null),
         ]);
         setStats({
           content: contentRes.meta?.total || 0,
           categories: categoriesRes.data?.length || 0,
           users: 0,
         });
+        if (wdRes?.data) setWatchdog(wdRes.data);
       } catch (err: any) {
         setError(err.message || 'Failed to load stats');
       } finally {
@@ -159,6 +163,63 @@ export default function AdminDashboardPage() {
           title="Admin Dashboard"
           description="Welcome to the TORN RING admin panel. Use the quick actions above to manage content and categories."
         />
+
+        {/* Autonomous AI Watchdog Panel */}
+        <section style={{ marginTop: 'var(--space-8)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', padding: 'var(--space-6)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+            <div>
+              <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+                🛡 Autonomous AI Watchdog
+              </h2>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                Last Sweep: {watchdog?.lastRunAt ? new Date(watchdog.lastRunAt).toLocaleString() : 'Pending'} • Total Sweeps: {watchdog?.totalSweeps || 0} • Images Repaired: {watchdog?.imagesRepairedTotal || 0}
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={runningWatchdog}
+              onClick={async () => {
+                setRunningWatchdog(true);
+                try {
+                  const r = await fetch('/api/v1/watchdog/run', { method: 'POST' }).then((res) => res.json());
+                  if (r?.data) setWatchdog(r.data);
+                } finally {
+                  setRunningWatchdog(false);
+                }
+              }}
+            >
+              {runningWatchdog ? 'Scanning...' : 'Run Watchdog Sweep'}
+            </Button>
+          </div>
+
+          {Array.isArray(watchdog?.providers) && watchdog.providers.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
+              {watchdog.providers.map((p: any) => (
+                <div
+                  key={p.name}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    border: `1px solid ${p.status === 'OK' ? 'rgba(34,197,94,0.35)' : 'rgba(239,68,68,0.45)'}`,
+                    background: 'var(--bg-tertiary)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>{p.name}</div>
+                    <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{p.latencyMs}ms</div>
+                  </div>
+                  <span style={{ fontSize: '10px', fontWeight: 800, color: p.status === 'OK' ? '#22c55e' : '#ef4444' }}>
+                    {p.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

@@ -200,6 +200,8 @@ try {
     const seeded = await seedBaselineArticles();
     console.log(`SQLite: ${seeded} baseline articles seeded`);
     startEditorialWorker();
+    const { startWatchdogScheduler } = await import('./lib/watchdog');
+    startWatchdogScheduler();
   } catch (err: any) {
     console.warn('SQLite/Editorial worker init failed:', err.message);
   }
