@@ -419,7 +419,7 @@ export async function fetchCheapSharkDeals({
 
 const TMDB_READ_ACCESS_TOKEN = process.env.TMDB_READ_ACCESS_TOKEN || '';
 const TMDB_API_KEY = process.env.TMDB_API_KEY || '';
-const TMDB_BASE_URL = process.env.TMDB_BASE_URL || 'https://api.themoviedb.org/3';
+const TMDB_BASE_URL = process.env.TMDB_BASE_URL || 'https://api.tmdb.org/3';
 
 async function tmdbRequest(path: string, params: Record<string, string> = {}): Promise<any> {
   const cacheKey = `tmdb:${path}:${JSON.stringify(params)}`;

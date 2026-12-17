@@ -56,12 +56,12 @@ moviesRouter.get('/api/v1/movies/sections', async (_req, res) => {
   }
 
   const urls = {
-    trendingDay: `https://api.themoviedb.org/3/trending/all/day?api_key=${apiKey}`,
-    trendingWeek: `https://api.themoviedb.org/3/trending/all/week?api_key=${apiKey}`,
-    popularMovies: `https://api.themoviedb.org/3/movie/popular?api_key=${apiKey}`,
-    popularTv: `https://api.themoviedb.org/3/tv/popular?api_key=${apiKey}`,
-    topRatedMovies: `https://api.themoviedb.org/3/movie/top_rated?api_key=${apiKey}`,
-    topRatedTv: `https://api.themoviedb.org/3/tv/top_rated?api_key=${apiKey}`,
+    trendingDay: `https://api.tmdb.org/3/trending/all/day?api_key=${apiKey}`,
+    trendingWeek: `https://api.tmdb.org/3/trending/all/week?api_key=${apiKey}`,
+    popularMovies: `https://api.tmdb.org/3/movie/popular?api_key=${apiKey}`,
+    popularTv: `https://api.tmdb.org/3/tv/popular?api_key=${apiKey}`,
+    topRatedMovies: `https://api.tmdb.org/3/movie/top_rated?api_key=${apiKey}`,
+    topRatedTv: `https://api.tmdb.org/3/tv/top_rated?api_key=${apiKey}`,
   };
 
   try {
@@ -100,8 +100,8 @@ moviesRouter.get('/api/v1/movies/list', async (req, res) => {
 
   const allowedTypes = new Set(['popular', 'top_rated', 'upcoming', 'now_playing']);
   const endpoint = q
-    ? `https://api.themoviedb.org/3/search/multi?api_key=${apiKey}&query=${encodeURIComponent(q)}&page=${page}`
-    : `https://api.themoviedb.org/3/movie/${allowedTypes.has(type) ? type : 'popular'}?api_key=${apiKey}&page=${page}`;
+    ? `https://api.tmdb.org/3/search/multi?api_key=${apiKey}&query=${encodeURIComponent(q)}&page=${page}`
+    : `https://api.tmdb.org/3/movie/${allowedTypes.has(type) ? type : 'popular'}?api_key=${apiKey}&page=${page}`;
 
   try {
     const r = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
@@ -133,7 +133,7 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
 
   if (!tmdbId) {
     const searchJson = await fetchTmdbJson(
-      `https://api.themoviedb.org/3/search/${mediaType}?api_key=${apiKey}&query=${encodeURIComponent(idOrSlug.replace(/-/g, ' '))}`,
+      `https://api.tmdb.org/3/search/${mediaType}?api_key=${apiKey}&query=${encodeURIComponent(idOrSlug.replace(/-/g, ' '))}`,
       12000
     );
     tmdbId = searchJson?.results?.[0]?.id ? String(searchJson.results[0].id) : null;
@@ -141,7 +141,7 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
   if (!tmdbId) return null;
 
   const m = await fetchTmdbJson(
-    `https://api.themoviedb.org/3/${mediaType}/${tmdbId}?api_key=${apiKey}&append_to_response=credits,videos,similar,recommendations`,
+    `https://api.tmdb.org/3/${mediaType}/${tmdbId}?api_key=${apiKey}&append_to_response=credits,videos,similar,recommendations`,
     20000
   );
   if (!m) return null;
@@ -234,7 +234,7 @@ moviesRouter.get('/api/v1/person/:id', async (req, res) => {
 
   try {
     const r = await fetch(
-      `https://api.themoviedb.org/3/person/${id}?api_key=${apiKey}&append_to_response=combined_credits,external_ids`,
+      `https://api.tmdb.org/3/person/${id}?api_key=${apiKey}&append_to_response=combined_credits,external_ids`,
       { signal: AbortSignal.timeout(8000) }
     );
     if (!r.ok) return res.status(404).json({ error: 'not_found' });
