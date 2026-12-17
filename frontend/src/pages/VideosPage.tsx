@@ -13,6 +13,7 @@ export default function VideosPage() {
   const [hasMore, setHasMore] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{ videoId: string; title: string } | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState('All');
 
   useEffect(() => {
     let mounted = true;
@@ -84,7 +85,7 @@ export default function VideosPage() {
   return (
     <AppShell>
       <section className="videos-page">
-        <div style={{ marginBottom: 'var(--space-8)' }}>
+        <div style={{ marginBottom: 'var(--space-6)' }}>
           <h1
             style={{
               fontFamily: 'var(--font-display)',
@@ -99,12 +100,40 @@ export default function VideosPage() {
             Videos
           </h1>
           <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
-            Latest game trailers, gameplay, and editorial video content.
+            Latest game trailers, gameplay, reviews, and editorial video content.
           </p>
         </div>
 
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: 'var(--space-6)' }}>
+          {['All', 'Trailers', 'Gameplay', 'Reviews', 'Esports'].map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '999px',
+                border: '1px solid var(--border-primary)',
+                background: categoryFilter === cat ? 'var(--color-primary)' : 'var(--bg-surface)',
+                color: categoryFilter === cat ? '#fff' : 'var(--text-secondary)',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 'var(--space-6)' }}>
-          {videos.map((video) => (
+          {videos
+            .filter((v) => {
+              if (categoryFilter === 'All') return true;
+              const hay = `${v.title || ''} ${v.category?.name || ''}`.toLowerCase();
+              return hay.includes(categoryFilter.toLowerCase().replace(/s$/, ''));
+            })
+            .map((video) => (
             <article
               key={video.id}
               style={{

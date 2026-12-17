@@ -177,6 +177,32 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
   }));
 
   const title = m.title || m.name || 'Untitled';
+  const omdbKey = process.env.OMDB_API_KEY;
+  let omdb: any = null;
+  if (omdbKey) {
+    try {
+      const omdbParam = m.imdb_id ? `i=${encodeURIComponent(m.imdb_id)}` : `t=${encodeURIComponent(title)}`;
+      const omdbRes = await fetch(`https://www.omdbapi.com/?apikey=${omdbKey}&${omdbParam}`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (omdbRes.ok) {
+        const oj: any = await omdbRes.json();
+        if (oj?.Response === 'True') {
+          const rt = (oj.Ratings || []).find((r: any) => r.Source === 'Rotten Tomatoes')?.Value || null;
+          omdb = {
+            imdbRating: oj.imdbRating && oj.imdbRating !== 'N/A' ? oj.imdbRating : null,
+            rottenTomatoes: rt,
+            metacritic: oj.Metascore && oj.Metascore !== 'N/A' ? oj.Metascore : null,
+            awards: oj.Awards && oj.Awards !== 'N/A' ? oj.Awards : null,
+            boxOffice: oj.BoxOffice && oj.BoxOffice !== 'N/A' ? oj.BoxOffice : null,
+          };
+        }
+      }
+    } catch {
+      // Optional OMDb enrichment
+    }
+  }
+
   const result = {
     id: m.id,
     mediaType,
@@ -190,7 +216,10 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
     backdropUrl: m.backdrop_path ? `${TMDB_BACKDROP}${m.backdrop_path}` : null,
     releaseDate: m.release_date || m.first_air_date || '',
     runtime: m.runtime || (Array.isArray(m.episode_run_time) ? m.episode_run_time[0] : null) || null,
+    seasons: m.number_of_seasons || null,
+    episodes: m.number_of_episodes || null,
     rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : null,
+    omdb,
     genres: (m.genres || []).map((g: any) => g.name),
     directors: [...new Set(directors)].slice(0, 3),
     writers: [...new Set(writers)].slice(0, 3),

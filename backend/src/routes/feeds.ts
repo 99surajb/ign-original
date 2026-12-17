@@ -170,3 +170,94 @@ feedsRouter.get('/api/v1/feeds/anime', async (req, res) => {
     return res.json({ data: [], hasNextPage: false });
   }
 });
+
+let cachedTechFeed: { articles: any[]; hackerNews: any[]; expiresAt: number } | null = null;
+
+feedsRouter.get('/api/v1/feeds/tech', async (_req, res) => {
+  if (cachedTechFeed && Date.now() < cachedTechFeed.expiresAt) {
+    return res.json({ articles: cachedTechFeed.articles, hackerNews: cachedTechFeed.hackerNews });
+  }
+
+  const [devtoRes, spaceRes, hnIdsRes] = await Promise.allSettled([
+    fetch('https://dev.to/api/articles?per_page=12', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+    fetch('https://api.spaceflightnewsapi.net/v4/articles/?limit=8', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+    fetch('https://hacker-news.firebaseio.com/v0/topstories.json', { signal: AbortSignal.timeout(5000) }).then((r) => r.json()),
+  ]);
+
+  const articles: any[] = [];
+  if (devtoRes.status === 'fulfilled' && Array.isArray(devtoRes.value)) {
+    for (const a of devtoRes.value) {
+      if (!a?.title) continue;
+      articles.push({
+        id: `devto-${a.id}`,
+        slug: slugify(a.title),
+        title: a.title,
+        excerpt: a.description || a.title,
+        imageUrl: a.cover_image || a.social_image || null,
+        category: 'TECH',
+        sourceName: 'Dev.to',
+        sourceUrl: a.url,
+        publishedAt: a.published_at || new Date().toISOString(),
+        readingTime: a.reading_time_minutes || null,
+      });
+    }
+  }
+
+  if (spaceRes.status === 'fulfilled' && Array.isArray((spaceRes.value as any)?.results)) {
+    for (const a of (spaceRes.value as any).results) {
+      if (!a?.title) continue;
+      articles.push({
+        id: `space-${a.id}`,
+        slug: slugify(a.title),
+        title: a.title,
+        excerpt: a.summary || a.title,
+        imageUrl: a.image_url || null,
+        category: 'SCIENCE',
+        sourceName: a.news_site || 'Spaceflight News',
+        sourceUrl: a.url,
+        publishedAt: a.published_at || new Date().toISOString(),
+      });
+    }
+  }
+
+  let hackerNews: any[] = [];
+  if (hnIdsRes.status === 'fulfilled' && Array.isArray(hnIdsRes.value)) {
+    const topIds = hnIdsRes.value.slice(0, 12);
+    const storyResults = await Promise.allSettled(
+      topIds.map((id: number) =>
+        fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json())
+      )
+    );
+    hackerNews = storyResults
+      .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled' && Boolean(r.value?.title))
+      .map((r) => ({
+        id: r.value.id,
+        title: r.value.title,
+        url: r.value.url || `https://news.ycombinator.com/item?id=${r.value.id}`,
+        hnUrl: `https://news.ycombinator.com/item?id=${r.value.id}`,
+        score: r.value.score || 0,
+        comments: r.value.descendants || 0,
+        by: r.value.by || 'anon',
+      }));
+  }
+
+  if (articles.length > 0 || hackerNews.length > 0) {
+    cachedTechFeed = { articles, hackerNews, expiresAt: Date.now() + 15 * 60 * 1000 };
+    if (articles.length > 0) {
+      void persistDiscoveredArticles(
+        articles.map((i) => ({
+          slug: i.slug,
+          title: i.title,
+          excerpt: i.excerpt,
+          body: i.excerpt,
+          imageUrl: i.imageUrl,
+          sourceName: i.sourceName,
+          sourceUrl: i.sourceUrl,
+          publishedAt: i.publishedAt,
+        }))
+      );
+    }
+  }
+
+  return res.json({ articles, hackerNews });
+});

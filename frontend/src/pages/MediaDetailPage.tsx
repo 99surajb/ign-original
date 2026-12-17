@@ -284,6 +284,25 @@ export default function MediaDetailPage() {
               {media.author.displayName} • {media.publishedAt ? new Date(media.publishedAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : ''}
               {media.sourceName && <span> • {media.sourceName}</span>}
             </div>
+            {(media as any).omdb && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+                {(media as any).omdb.imdbRating && (
+                  <span style={{ padding: '3px 10px', borderRadius: '999px', background: 'rgba(245, 197, 24, 0.16)', border: '1px solid #f5c518', color: '#f5c518', fontSize: '11px', fontWeight: 800 }}>
+                    IMDb {(media as any).omdb.imdbRating}/10
+                  </span>
+                )}
+                {(media as any).omdb.rottenTomatoes && (
+                  <span style={{ padding: '3px 10px', borderRadius: '999px', background: 'rgba(239, 68, 68, 0.16)', border: '1px solid #ef4444', color: '#fca5a5', fontSize: '11px', fontWeight: 800 }}>
+                    🍅 {(media as any).omdb.rottenTomatoes}
+                  </span>
+                )}
+                {(media as any).omdb.metacritic && (
+                  <span style={{ padding: '3px 10px', borderRadius: '999px', background: 'rgba(34, 197, 94, 0.16)', border: '1px solid #22c55e', color: '#86efac', fontSize: '11px', fontWeight: 800 }}>
+                    Metacritic {(media as any).omdb.metacritic}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </section>
 
