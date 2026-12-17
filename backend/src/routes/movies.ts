@@ -49,20 +49,28 @@ moviesRouter.get('/api/v1/movies/sections', async (_req, res) => {
   };
 
   try {
-    const entries = await Promise.all(
+    const entries = await Promise.allSettled(
       Object.entries(urls).map(async ([key, url]) => {
-        const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+        const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
         if (!r.ok) return [key, []] as const;
         const json: any = await r.json();
         const typeHint = key.endsWith('Tv') ? 'tv' : key.endsWith('Movies') ? 'movie' : undefined;
         return [key, (json.results || []).map((m: any) => mapTmdbCard(m, typeHint))] as const;
       })
     );
-    const data = Object.fromEntries(entries);
-    cachedSections = { data, expiresAt: Date.now() + 15 * 60 * 1000 };
+    const data: Record<string, any[]> = {};
+    for (const resItem of entries) {
+      if (resItem.status === 'fulfilled') {
+        const [k, v] = resItem.value;
+        data[k] = v;
+      }
+    }
+    if (Object.values(data).some((arr) => arr.length > 0)) {
+      cachedSections = { data, expiresAt: Date.now() + 15 * 60 * 1000 };
+    }
     return res.json({ data });
   } catch {
-    return res.json({ data: null });
+    return res.json({ data: {} });
   }
 });
 

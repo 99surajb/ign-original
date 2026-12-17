@@ -189,66 +189,57 @@ export default function MoviesPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!search.trim()) {
-      setSearchResults(null);
-      return;
-    }
-    const r = await fetch(`/api/v1/movies/list?q=${encodeURIComponent(search.trim())}&page=1`);
-    const j = await r.json();
-    setSearchResults(Array.isArray(j?.data) ? j.data : []);
-  };
-
-  const heroBackdrop = sections?.trendingDay?.[0]?.backdropUrl || sections?.popularMovies?.[0]?.backdropUrl;
+  const hero = (isTV ? sections?.popularTv?.[0] : sections?.trendingDay?.[0]) || sections?.popularMovies?.[0];
 
   return (
     <AppShell>
-      {/* IMDB-style Hero Search Banner */}
-      <section
-        style={{
-          position: 'relative',
-          minHeight: '280px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 'var(--space-8) var(--space-4)',
-          marginBottom: 'var(--space-8)',
-          overflow: 'hidden',
-          borderBottom: '1px solid var(--border-primary)',
-          background: '#0b0d12',
-        }}
-      >
-        {heroBackdrop && (
-          <img
-            src={heroBackdrop}
-            alt="TORN RING Movies"
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35 }}
-          />
-        )}
-        <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', maxWidth: '680px', width: '100%' }}>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-4xl)', fontWeight: 900, color: '#fff', letterSpacing: '0.02em', margin: '0 0 8px 0' }}>
-            {isTV ? 'TORN RING TV' : 'TORN RING MOVIES'}
-          </h1>
-          <p style={{ fontSize: 'var(--text-sm)', color: 'rgba(255,255,255,0.85)', margin: '0 0 20px 0' }}>
-            Millions of movies, TV shows, cast &amp; trailers to discover.
-          </p>
-          <form onSubmit={handleSearch} style={{ display: 'flex', borderRadius: '999px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)' }}>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search for a movie or TV show..."
-              style={{ flex: 1, padding: '12px 20px', border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--text-sm)', outline: 'none' }}
-            />
-            <button
-              type="submit"
-              style={{ padding: '12px 28px', border: 'none', background: 'var(--color-primary)', color: '#fff', fontSize: 'var(--text-sm)', fontWeight: 700, cursor: 'pointer' }}
-            >
-              Search
-            </button>
-          </form>
+      {/* Editorial Blog Header (Search stays in top-right navbar) */}
+      <section style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6) var(--space-4) var(--space-4)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: 'var(--space-5)' }}>
+          <div>
+            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
+              {isTV ? 'TORN RING TV' : 'TORN RING MOVIES'}
+            </h1>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: '4px' }}>
+              {isTV ? 'Trending series, cast, trailers & reviews' : 'Trending films, cast, trailers & critic ratings'}
+            </div>
+          </div>
         </div>
+
+        {hero && (
+          <Link
+            to={`/${hero.mediaType === 'tv' ? 'tv' : 'movies'}/${hero.slug}`}
+            style={{
+              position: 'relative',
+              display: 'flex',
+              alignItems: 'flex-end',
+              minHeight: '260px',
+              borderRadius: 'var(--radius-xl)',
+              overflow: 'hidden',
+              border: '1px solid var(--border-primary)',
+              marginBottom: 'var(--space-6)',
+              textDecoration: 'none',
+              background: '#111',
+            }}
+          >
+            {(hero.backdropUrl || hero.posterUrl) && (
+              <img src={hero.backdropUrl || hero.posterUrl} alt={hero.title} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+            )}
+            <div style={{ position: 'relative', zIndex: 1, width: '100%', padding: 'var(--space-6)', background: 'linear-gradient(to top, rgba(0,0,0,0.92), rgba(0,0,0,0.45), transparent)' }}>
+              {hero.rating && (
+                <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: '999px', background: 'var(--color-primary)', color: '#fff', fontSize: '11px', fontWeight: 800, marginBottom: '8px' }}>
+                  ★ {hero.rating}
+                </span>
+              )}
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, color: '#fff', margin: '0 0 4px 0' }}>
+                {hero.title}
+              </h2>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'rgba(255,255,255,0.8)' }}>
+                Click to view cast, trailers, similar titles &amp; related news →
+              </div>
+            </div>
+          </Link>
+        )}
       </section>
 
       <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: '0 var(--space-4) var(--space-10)' }}>
