@@ -173,16 +173,21 @@ feedsRouter.get('/api/v1/feeds/anime', async (req, res) => {
   }
 });
 
-let cachedTechFeed: { articles: any[]; hackerNews: any[]; expiresAt: number } | null = null;
+const cachedTechPages = new Map<number, { articles: any[]; hackerNews: any[]; expiresAt: number }>();
 
-feedsRouter.get('/api/v1/feeds/tech', async (_req, res) => {
-  if (cachedTechFeed && Date.now() < cachedTechFeed.expiresAt) {
-    return res.json({ articles: cachedTechFeed.articles, hackerNews: cachedTechFeed.hackerNews });
+feedsRouter.get('/api/v1/feeds/tech', async (req, res) => {
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const cached = cachedTechPages.get(page);
+  if (cached && Date.now() < cached.expiresAt) {
+    return res.json({ articles: cached.articles, hackerNews: cached.hackerNews, hasMore: true });
   }
 
+  const spaceOffset = (page - 1) * 8;
+  const hnStart = (page - 1) * 12;
+
   const [devtoRes, spaceRes, hnIdsRes] = await Promise.allSettled([
-    fetch('https://dev.to/api/articles?per_page=12', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
-    fetch('https://api.spaceflightnewsapi.net/v4/articles/?limit=8', { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+    fetch(`https://dev.to/api/articles?per_page=12&page=${page}`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
+    fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=8&offset=${spaceOffset}`, { signal: AbortSignal.timeout(6000) }).then((r) => r.json()),
     fetch('https://hacker-news.firebaseio.com/v0/topstories.json', { signal: AbortSignal.timeout(5000) }).then((r) => r.json()),
   ]);
 
@@ -224,7 +229,7 @@ feedsRouter.get('/api/v1/feeds/tech', async (_req, res) => {
 
   let hackerNews: any[] = [];
   if (hnIdsRes.status === 'fulfilled' && Array.isArray(hnIdsRes.value)) {
-    const topIds = hnIdsRes.value.slice(0, 12);
+    const topIds = hnIdsRes.value.slice(hnStart, hnStart + 12);
     const storyResults = await Promise.allSettled(
       topIds.map((id: number) =>
         fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json())
@@ -244,7 +249,7 @@ feedsRouter.get('/api/v1/feeds/tech', async (_req, res) => {
   }
 
   if (articles.length > 0 || hackerNews.length > 0) {
-    cachedTechFeed = { articles, hackerNews, expiresAt: Date.now() + 15 * 60 * 1000 };
+    cachedTechPages.set(page, { articles, hackerNews, expiresAt: Date.now() + 15 * 60 * 1000 });
     if (articles.length > 0) {
       void persistDiscoveredArticles(
         articles.map((i) => ({
@@ -261,7 +266,105 @@ feedsRouter.get('/api/v1/feeds/tech', async (_req, res) => {
     }
   }
 
-  return res.json({ articles, hackerNews });
+  return res.json({ articles, hackerNews, hasMore: articles.length >= 8 || hackerNews.length >= 8 });
+});
+
+const topicCache = new Map<string, { items: any[]; expiresAt: number }>();
+
+feedsRouter.get('/api/v1/feeds/topics', async (req, res) => {
+  const topic = String(req.query.topic || 'ai').toLowerCase().trim();
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const cacheKey = `${topic}:${page}`;
+  const cached = topicCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return res.json({ items: cached.items, hasMore: cached.items.length >= 6 });
+  }
+
+  const items: any[] = [];
+  try {
+    if (topic === 'space') {
+      const r = await fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=12&offset=${(page - 1) * 12}`, {
+        signal: AbortSignal.timeout(6000),
+      });
+      const j: any = await r.json();
+      for (const a of j?.results || []) {
+        items.push({
+          id: `space-${a.id}`,
+          slug: slugify(a.title),
+          title: a.title,
+          summary: a.summary || a.title,
+          imageUrl: a.image_url || null,
+          category: 'SPACE',
+          sourceName: a.news_site || 'Spaceflight News',
+          sourceUrl: a.url,
+          publishedAt: a.published_at || new Date().toISOString(),
+        });
+      }
+    } else if (topic === 'ai' || topic === 'education') {
+      const tag = topic === 'ai' ? 'ai' : 'learning';
+      const r = await fetch(`https://dev.to/api/articles?tag=${tag}&per_page=12&page=${page}`, {
+        signal: AbortSignal.timeout(6000),
+      });
+      const arr: any = await r.json();
+      for (const a of Array.isArray(arr) ? arr : []) {
+        items.push({
+          id: `devto-${a.id}`,
+          slug: slugify(a.title),
+          title: a.title,
+          summary: a.description || a.title,
+          imageUrl: a.cover_image || a.social_image || null,
+          category: topic.toUpperCase(),
+          sourceName: 'Dev.to',
+          sourceUrl: a.url,
+          publishedAt: a.published_at || new Date().toISOString(),
+        });
+      }
+    } else {
+      const sub = topic === 'sports' ? 'sports' : 'worldnews';
+      const r = await fetch(`https://www.reddit.com/r/${sub}/hot.json?limit=16`, {
+        headers: { 'User-Agent': 'TornRingBot/1.0' },
+        signal: AbortSignal.timeout(6000),
+      });
+      const j: any = await r.json();
+      for (const c of j?.data?.children || []) {
+        const p = c?.data;
+        if (!p?.title || p.stickied) continue;
+        const preview = p?.preview?.images?.[0]?.source?.url?.replace(/&amp;/g, '&');
+        const img = preview || (p?.thumbnail?.startsWith('http') ? p.thumbnail : null);
+        items.push({
+          id: `reddit-${p.id}`,
+          slug: slugify(p.title),
+          title: p.title,
+          summary: p.selftext ? p.selftext.slice(0, 220) : `Trending in r/${sub}`,
+          imageUrl: img,
+          category: topic.toUpperCase(),
+          sourceName: `Reddit r/${sub}`,
+          sourceUrl: p.url || `https://reddit.com${p.permalink}`,
+          publishedAt: new Date((p.created_utc || Date.now() / 1000) * 1000).toISOString(),
+        });
+      }
+    }
+  } catch {
+    // Graceful empty return
+  }
+
+  if (items.length > 0) {
+    topicCache.set(cacheKey, { items, expiresAt: Date.now() + 15 * 60 * 1000 });
+    void persistDiscoveredArticles(
+      items.map((i) => ({
+        slug: i.slug,
+        title: i.title,
+        excerpt: i.summary,
+        body: i.summary,
+        imageUrl: i.imageUrl,
+        sourceName: i.sourceName,
+        sourceUrl: i.sourceUrl,
+        publishedAt: i.publishedAt,
+      }))
+    );
+  }
+
+  return res.json({ items, hasMore: items.length >= 6 });
 });
 
 feedsRouter.post('/api/v1/subscribe', async (req, res) => {

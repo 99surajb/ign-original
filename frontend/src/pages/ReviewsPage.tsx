@@ -16,22 +16,68 @@ export default function ReviewsPage() {
   const [articles, setArticles] = useState<any[]>([]);
   const [deals, setDeals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [gamesPage, setGamesPage] = useState(1);
+  const [articlesPage, setArticlesPage] = useState(1);
+  const [hasMoreGames, setHasMoreGames] = useState(true);
+  const [hasMoreArticles, setHasMoreArticles] = useState(true);
+  const [loadingMoreGames, setLoadingMoreGames] = useState(false);
+  const [loadingMoreArticles, setLoadingMoreArticles] = useState(false);
   const [tab, setTab] = useState<'all' | 'games' | 'editorial'>('all');
 
   useEffect(() => {
     setLoading(true);
     Promise.allSettled([
-      fetch('/api/v1/games/top-rated?limit=16').then((r) => r.json()),
-      fetch('/api/v1/discover?category=reviews&limit=8').then((r) => r.json()),
+      fetch('/api/v1/games/top-rated?page=1&limit=12').then((r) => r.json()),
+      fetch('/api/v1/discover?category=reviews&limit=8&page=1').then((r) => r.json()),
       fetch('/api/v1/feeds/deals').then((r) => r.json()),
     ])
       .then(([gRes, aRes, dRes]) => {
-        if (gRes.status === 'fulfilled') setGames(Array.isArray(gRes.value?.data) ? gRes.value.data : []);
-        if (aRes.status === 'fulfilled') setArticles(Array.isArray(aRes.value?.items) ? aRes.value.items : []);
+        if (gRes.status === 'fulfilled') {
+          const list = Array.isArray(gRes.value?.data) ? gRes.value.data : [];
+          setGames(list);
+          setHasMoreGames(list.length >= 10);
+        }
+        if (aRes.status === 'fulfilled') {
+          setArticles(Array.isArray(aRes.value?.items) ? aRes.value.items : []);
+          setHasMoreArticles(Boolean(aRes.value?.hasMore));
+        }
         if (dRes.status === 'fulfilled') setDeals(Array.isArray(dRes.value?.items) ? dRes.value.items : []);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const loadMoreGames = async () => {
+    if (loadingMoreGames || !hasMoreGames) return;
+    setLoadingMoreGames(true);
+    const next = gamesPage + 1;
+    try {
+      const r = await fetch(`/api/v1/games/top-rated?page=${next}&limit=12`).then((res) => res.json());
+      const list = Array.isArray(r?.data) ? r.data : [];
+      setGames((prev) => [...prev, ...list]);
+      setGamesPage(next);
+      setHasMoreGames(list.length >= 10);
+    } catch {
+      setHasMoreGames(false);
+    } finally {
+      setLoadingMoreGames(false);
+    }
+  };
+
+  const loadMoreArticles = async () => {
+    if (loadingMoreArticles || !hasMoreArticles) return;
+    setLoadingMoreArticles(true);
+    const next = articlesPage + 1;
+    try {
+      const r = await fetch(`/api/v1/discover?category=reviews&limit=8&page=${next}`).then((res) => res.json());
+      setArticles((prev) => [...prev, ...(Array.isArray(r?.items) ? r.items : [])]);
+      setArticlesPage(next);
+      setHasMoreArticles(Boolean(r?.hasMore));
+    } catch {
+      setHasMoreArticles(false);
+    } finally {
+      setLoadingMoreArticles(false);
+    }
+  };
 
   return (
     <AppShell>
@@ -88,7 +134,7 @@ export default function ReviewsPage() {
                     const tier = getTier(score);
                     return (
                       <Link
-                        key={g.slug || idx}
+                        key={`${g.slug}-${idx}`}
                         to={`/games/${g.slug}`}
                         style={{ textDecoration: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                       >
@@ -115,6 +161,18 @@ export default function ReviewsPage() {
                     );
                   })}
                 </div>
+                {hasMoreGames && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
+                    <button
+                      type="button"
+                      onClick={loadMoreGames}
+                      disabled={loadingMoreGames}
+                      style={{ padding: '10px 24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {loadingMoreGames ? 'Loading...' : 'Load More Rated Games'}
+                    </button>
+                  </div>
+                )}
               </section>
             )}
 
@@ -126,7 +184,7 @@ export default function ReviewsPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
                   {articles.map((a: any, idx: number) => (
                     <Link
-                      key={a.slug || idx}
+                      key={`${a.slug}-${idx}`}
                       to={`/articles/${a.slug}`}
                       style={{ textDecoration: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                     >
@@ -146,6 +204,18 @@ export default function ReviewsPage() {
                     </Link>
                   ))}
                 </div>
+                {hasMoreArticles && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
+                    <button
+                      type="button"
+                      onClick={loadMoreArticles}
+                      disabled={loadingMoreArticles}
+                      style={{ padding: '10px 24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {loadingMoreArticles ? 'Loading...' : 'Load More Critic Articles'}
+                    </button>
+                  </div>
+                )}
               </section>
             )}
 

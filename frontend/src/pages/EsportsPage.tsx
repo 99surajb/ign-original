@@ -18,7 +18,11 @@ interface MatchItem {
 
 export default function EsportsPage() {
   const [matches, setMatches] = useState<MatchItem[]>([]);
+  const [visibleMatches, setVisibleMatches] = useState(18);
   const [news, setNews] = useState<any[]>([]);
+  const [newsPage, setNewsPage] = useState(1);
+  const [hasMoreNews, setHasMoreNews] = useState(true);
+  const [loadingMoreNews, setLoadingMoreNews] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'running' | 'upcoming'>('all');
   const [gameFilter, setGameFilter] = useState('All');
@@ -31,11 +35,30 @@ export default function EsportsPage() {
       .catch(() => setMatches([]))
       .finally(() => setLoading(false));
 
-    fetch('/api/v1/discover?category=esports&limit=6')
+    fetch('/api/v1/discover?category=esports&limit=6&page=1')
       .then((r) => r.json())
-      .then((d) => setNews(Array.isArray(d?.items) ? d.items : []))
+      .then((d) => {
+        setNews(Array.isArray(d?.items) ? d.items : []);
+        setHasMoreNews(Boolean(d?.hasMore));
+      })
       .catch(() => {});
   }, []);
+
+  const loadMoreNews = async () => {
+    if (loadingMoreNews || !hasMoreNews) return;
+    setLoadingMoreNews(true);
+    const next = newsPage + 1;
+    try {
+      const d = await fetch(`/api/v1/discover?category=esports&limit=6&page=${next}`).then((r) => r.json());
+      setNews((prev) => [...prev, ...(Array.isArray(d?.items) ? d.items : [])]);
+      setNewsPage(next);
+      setHasMoreNews(Boolean(d?.hasMore));
+    } catch {
+      setHasMoreNews(false);
+    } finally {
+      setLoadingMoreNews(false);
+    }
+  };
 
   const games = ['All', ...Array.from(new Set(matches.map((m) => m.game).filter(Boolean)))];
   const filtered = matches.filter((m) => {
@@ -80,7 +103,10 @@ export default function EsportsPage() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setStatusFilter(tab.id as any)}
+              onClick={() => {
+                setStatusFilter(tab.id as any);
+                setVisibleMatches(18);
+              }}
               style={{
                 padding: '6px 14px',
                 borderRadius: '999px',
@@ -100,7 +126,10 @@ export default function EsportsPage() {
             <button
               key={g}
               type="button"
-              onClick={() => setGameFilter(g)}
+              onClick={() => {
+                setGameFilter(g);
+                setVisibleMatches(18);
+              }}
               style={{
                 padding: '6px 12px',
                 borderRadius: '999px',
@@ -123,8 +152,8 @@ export default function EsportsPage() {
           </div>
         ) : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px', marginBottom: 'var(--space-10)' }}>
-              {filtered.map((m) => {
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px', marginBottom: 'var(--space-6)' }}>
+              {filtered.slice(0, visibleMatches).map((m) => {
                 const isLive = m.status === 'running';
                 return (
                   <Link
@@ -170,6 +199,18 @@ export default function EsportsPage() {
               })}
             </div>
 
+            {visibleMatches < filtered.length && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 'var(--space-10)' }}>
+                <button
+                  type="button"
+                  onClick={() => setVisibleMatches((v) => v + 18)}
+                  style={{ padding: '10px 24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Load More Matches ({filtered.length - visibleMatches} remaining)
+                </button>
+              </div>
+            )}
+
             {news.length > 0 && (
               <section>
                 <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
@@ -178,7 +219,7 @@ export default function EsportsPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
                   {news.map((n: any, idx: number) => (
                     <Link
-                      key={n.slug || idx}
+                      key={`${n.slug}-${idx}`}
                       to={`/articles/${n.slug}`}
                       style={{ textDecoration: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                     >
@@ -198,6 +239,18 @@ export default function EsportsPage() {
                     </Link>
                   ))}
                 </div>
+                {hasMoreNews && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
+                    <button
+                      type="button"
+                      onClick={loadMoreNews}
+                      disabled={loadingMoreNews}
+                      style={{ padding: '10px 24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {loadingMoreNews ? 'Loading...' : 'Load More Esports News'}
+                    </button>
+                  </div>
+                )}
               </section>
             )}
           </>

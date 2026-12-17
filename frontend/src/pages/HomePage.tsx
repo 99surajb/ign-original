@@ -66,6 +66,8 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
   const [activeVideo, setActiveVideo] = useState<{ videoId: string; title: string } | null>(null);
   const [countdowns, setCountdowns] = useState<Map<string, string>>(new Map());
   const [visibleNewsCount, setVisibleNewsCount] = useState(8);
+  const [showAllTopStories, setShowAllTopStories] = useState(false);
+  const [showAllReviews, setShowAllReviews] = useState(false);
   const [newsFilter, setNewsFilter] = useState('All');
   const [tabItems, setTabItems] = useState<any[]>([]);
 
@@ -835,9 +837,20 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {/* 5. Top Stories (.tr-grid-4) */}
         {dedupedTopStories.length > 0 && (
           <section style={{ marginBottom: 'var(--space-10)' }}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>Top Stories</h2>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase', margin: 0 }}>Top Stories</h2>
+              {dedupedTopStories.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTopStories((v) => !v)}
+                  style={{ background: 'none', border: '1px solid var(--border-primary)', borderRadius: '999px', padding: '4px 12px', color: 'var(--color-primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {showAllTopStories ? 'Show Less' : `See More (${dedupedTopStories.length})`}
+                </button>
+              )}
+            </div>
             <div className="tr-grid-4">
-              {dedupedTopStories.slice(0, 4).map((item: any, i: number) => (
+              {dedupedTopStories.slice(0, showAllTopStories ? 8 : 4).map((item: any, i: number) => (
                 <article key={`top-story-${i}`} className="tr-card">
                   <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                     {item.imageUrl ? (
@@ -873,10 +886,22 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {reviewsList.length > 0 && (
           <section style={{ marginBottom: 'var(--space-10)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
-              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Latest Reviews</h2>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase', margin: 0 }}>Latest Reviews</h2>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {reviewsList.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllReviews((v) => !v)}
+                    style={{ background: 'none', border: '1px solid var(--border-primary)', borderRadius: '999px', padding: '4px 12px', color: 'var(--color-primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {showAllReviews ? 'Show Less' : 'See More'}
+                  </button>
+                )}
+                <Link to="/reviews" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', textDecoration: 'none' }}>All Reviews →</Link>
+              </div>
             </div>
             <div className="tr-grid-4">
-              {reviewsList.slice(0, 4).map((review, i) => (
+              {reviewsList.slice(0, showAllReviews ? 8 : 4).map((review, i) => (
                 <article key={`review-${i}`} className="tr-card">
                   <div style={{ position: 'relative', width: '100%', height: 0, paddingBottom: '56.25%', overflow: 'hidden', backgroundColor: 'var(--bg-tertiary)' }}>
                     {review.imageUrl ? (

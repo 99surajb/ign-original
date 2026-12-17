@@ -16,16 +16,19 @@ interface WidgetData {
 const CATEGORY_PILLS = [
   'All',
   'Gaming',
+  'AI',
   'Tech',
+  'Space',
   'Anime',
   'Comics',
   'Movies',
   'TV',
   'Esports',
-  'News',
-  'Business',
-  'Science',
   'Sports',
+  'Science',
+  'Education',
+  'World',
+  'Business',
   'Lifestyle',
 ];
 
@@ -59,6 +62,15 @@ export default function DiscoverPage() {
       if (newPage === 1) setLoading(true);
       else setLoadingMore(true);
       try {
+        const catLower = categoryFilter.toLowerCase();
+        if (['space', 'ai', 'education', 'world'].includes(catLower)) {
+          const tRes = await fetch(`/api/v1/feeds/topics?topic=${catLower}&page=${newPage}`).then((r) => r.json());
+          const tItems = Array.isArray(tRes?.items) ? tRes.items : [];
+          setDiscoverItems((prev) => (append ? [...prev, ...tItems] : tItems));
+          setHasMore(Boolean(tRes?.hasMore));
+          setPage(newPage);
+          return;
+        }
         const res = await api.getDiscover({
           region: discoverRegion,
           category: categoryFilter === 'All' ? undefined : categoryFilter,

@@ -7,6 +7,9 @@ export default function GuidesPage() {
   const [guides, setGuides] = useState<any[]>([]);
   const [popularGames, setPopularGames] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [guidesPage, setGuidesPage] = useState(1);
+  const [hasMoreGuides, setHasMoreGuides] = useState(true);
+  const [loadingMoreGuides, setLoadingMoreGuides] = useState(false);
   const [guideQuery, setGuideQuery] = useState('');
   const [aiTips, setAiTips] = useState<string[]>([]);
   const [videoId, setVideoId] = useState<string | null>(null);
@@ -15,15 +18,34 @@ export default function GuidesPage() {
   useEffect(() => {
     setLoading(true);
     Promise.allSettled([
-      fetch('/api/v1/discover?category=guides&limit=12').then((r) => r.json()),
+      fetch('/api/v1/discover?category=guides&limit=12&page=1').then((r) => r.json()),
       fetch('/api/v1/games/popular?limit=8').then((r) => r.json()),
     ])
       .then(([gRes, pRes]) => {
-        if (gRes.status === 'fulfilled') setGuides(Array.isArray(gRes.value?.items) ? gRes.value.items : []);
+        if (gRes.status === 'fulfilled') {
+          setGuides(Array.isArray(gRes.value?.items) ? gRes.value.items : []);
+          setHasMoreGuides(Boolean(gRes.value?.hasMore));
+        }
         if (pRes.status === 'fulfilled') setPopularGames(Array.isArray(pRes.value?.data) ? pRes.value.data : []);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const loadMoreGuides = async () => {
+    if (loadingMoreGuides || !hasMoreGuides) return;
+    setLoadingMoreGuides(true);
+    const next = guidesPage + 1;
+    try {
+      const r = await fetch(`/api/v1/discover?category=guides&limit=12&page=${next}`).then((res) => res.json());
+      setGuides((prev) => [...prev, ...(Array.isArray(r?.items) ? r.items : [])]);
+      setGuidesPage(next);
+      setHasMoreGuides(Boolean(r?.hasMore));
+    } catch {
+      setHasMoreGuides(false);
+    } finally {
+      setLoadingMoreGuides(false);
+    }
+  };
 
   const handleQuickGuide = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +99,7 @@ export default function GuidesPage() {
               value={guideQuery}
               onChange={(e) => setGuideQuery(e.target.value)}
               placeholder="Ask for a guide (e.g. Elden Ring Malenia boss, GTA 6 money guide)..."
-              style={{ flex: 1, minWidth: '240px', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '13px' }}
+              style={{ flex: 1, minWidth: '220px', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-primary)', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '13px' }}
             />
             <button
               type="submit"
@@ -89,7 +111,7 @@ export default function GuidesPage() {
           </form>
 
           {(aiTips.length > 0 || videoId) && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginTop: '18px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px', marginTop: '18px' }}>
               {aiTips.length > 0 && (
                 <div>
                   <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px' }}>Key Tips</div>
@@ -123,9 +145,14 @@ export default function GuidesPage() {
           <>
             {popularGames.length > 0 && (
               <section style={{ marginBottom: 'var(--space-8)' }}>
-                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
-                  Popular Games Hub
-                </h2>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
+                  <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+                    Popular Games Hub
+                  </h2>
+                  <Link to="/games" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-primary)', textDecoration: 'none' }}>
+                    See All Games →
+                  </Link>
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '14px' }}>
                   {popularGames.map((g: any, idx: number) => (
                     <Link
@@ -155,7 +182,7 @@ export default function GuidesPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
                   {guides.map((g: any, idx: number) => (
                     <Link
-                      key={g.slug || idx}
+                      key={`${g.slug}-${idx}`}
                       to={`/articles/${g.slug}`}
                       style={{ textDecoration: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '10px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                     >
@@ -175,6 +202,18 @@ export default function GuidesPage() {
                     </Link>
                   ))}
                 </div>
+                {hasMoreGuides && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--space-6)' }}>
+                    <button
+                      type="button"
+                      onClick={loadMoreGuides}
+                      disabled={loadingMoreGuides}
+                      style={{ padding: '10px 24px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {loadingMoreGuides ? 'Loading...' : 'Load More Guides'}
+                    </button>
+                  </div>
+                )}
               </section>
             )}
           </>
