@@ -1200,15 +1200,28 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
                       <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-primary)', width: '18px', textAlign: 'center', flexShrink: 0 }}>
                         {i + 1}.
                       </span>
-                      {item.imageUrl && (
-                        <img
-                          src={getBestImage(item)}
-                          alt={item.title}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          style={{ width: '44px', height: '32px', borderRadius: '5px', objectFit: 'cover', flexShrink: 0, background: '#111' }}
-                        />
-                      )}
+                      <img
+                        src={getBestImage(item) || fallbackImage(i + 2)}
+                        alt={item.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        style={{ width: '44px', height: '32px', borderRadius: '5px', objectFit: 'cover', flexShrink: 0, background: '#111' }}
+                        onError={(e) => {
+                          const img = e.currentTarget as HTMLImageElement;
+                          const raw = getBestImage(item) || '';
+                          if (!img.dataset.proxied && raw.startsWith('http')) {
+                            img.dataset.proxied = '1';
+                            img.src = `/api/v1/image-proxy?url=${encodeURIComponent(raw)}&title=${encodeURIComponent(item.title || '')}`;
+                            return;
+                          }
+                          if (!img.dataset.fallback) {
+                            img.dataset.fallback = '1';
+                            img.src = fallbackImage(i + 2);
+                            return;
+                          }
+                          img.style.display = 'none';
+                        }}
+                      />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                           {item.title}
