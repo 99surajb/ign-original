@@ -34,18 +34,19 @@ interface SidebarNavProps {
 }
 
 const ICON_MAP: Record<string, string> = {
-  home: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
-  game: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="5" width="16" height="14" rx="2" ry="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4"/></svg>',
-  star: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 16L12 13l-2.18 3L6 16l5-4.87L9.1 9.27z"/></svg>',
-  book: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/></svg>',
-  grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1" ry="1"/><rect x="14" y="3" width="7" height="7" rx="1" ry="1"/><rect x="14" y="14" width="7" height="7" rx="1" ry="1"/><rect x="3" y="14" width="7" height="7" rx="1" ry="1"/></svg>',
-  anime: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="8" r="7"/><path d="M8.21 13.82A7 7 0 0 1 20 13c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-1.6.49-3.07 1.21-4.18z"/></svg>',
-  tv: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="13" rx="2" ry="2"/><line x1="12" y1="17" x2="12.01" y2="17"/><polyline points="2 22 12 17 22 22"/></svg>',
-  film: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg>',
-  comic: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/></svg>',
-  controller: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2a4 4 0 0 1 4 4v1c0 3-3 3-3 3H9c0-3-3-3-3-3V5c0-2 2-4 4-4z"/><path d="M8 13a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1z"/><circle cx="17" cy="9" r="2"/><circle cx="17" cy="16" r="2"/></svg>',
-  cpu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6" rx="1" ry="1"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="1" y1="15" x2="4" y2="15"/><line x1="20" y1="15" x2="23" y2="15"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>',
-  play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  home: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+  game: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="3"/><line x1="7" y1="12" x2="11" y2="12"/><line x1="9" y1="10" x2="9" y2="14"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>',
+  star: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  book: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+  grid: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>',
+  anime: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 10h.01"/><path d="M16 10h.01"/><path d="M9 15c1 1 5 1 6 0"/></svg>',
+  tv: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="13" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>',
+  film: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>',
+  comic: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+  controller: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+  cpu: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="20" y1="9" x2="23" y2="9"/></svg>',
+  play: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  user: '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
 };
 
 function renderIcon(iconKey: string | undefined, size: number): React.ReactNode {
@@ -58,7 +59,10 @@ function renderIcon(iconKey: string | undefined, size: number): React.ReactNode 
       style={{
         width: size,
         height: size,
-        display: 'inline-block',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
       }}
     />
   );
@@ -88,9 +92,9 @@ export function SidebarNav({ isCollapsed = false }: SidebarNavProps) {
         transition: 'width 0.2s ease',
       }}
     >
-      <div style={{ padding: 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
+      <div style={{ padding: isCollapsed ? '12px 8px' : 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
         {Object.entries(NAV_SECTIONS).map(([sectionName, items]) => (
-          <div key={sectionName} style={{ marginBottom: 'var(--space-6)' }}>
+          <div key={sectionName} style={{ marginBottom: isCollapsed ? '12px' : 'var(--space-6)' }}>
             {!isCollapsed && (
               <h3
                 style={{
@@ -121,26 +125,26 @@ export function SidebarNav({ isCollapsed = false }: SidebarNavProps) {
                         display: 'flex',
                         alignItems: 'center',
                         width: '100%',
-                        padding: `var(--space-2) var(--space-3)`,
+                        padding: isCollapsed ? '4px 0' : 'var(--space-2) var(--space-3)',
                         fontFamily: 'var(--font-display)',
                         fontSize: 'var(--text-sm)',
                         fontWeight: 'var(--font-weight-medium)',
                         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                         textDecoration: 'none',
-                        borderLeft: isActive ? '3px solid var(--color-primary)' : 'transparent',
-                        backgroundColor: isActive ? 'var(--bg-tertiary)' : 'transparent',
+                        borderLeft: !isCollapsed && isActive ? '3px solid var(--color-primary)' : '3px solid transparent',
+                        backgroundColor: !isCollapsed && isActive ? 'var(--bg-tertiary)' : 'transparent',
                         borderRadius: 'var(--radius-md)',
                         transition: 'all var(--transition-fast)',
                         justifyContent: isCollapsed ? 'center' : 'flex-start',
                         gap: isCollapsed ? 0 : 'var(--space-2)',
                       }}
                       onMouseEnter={(e) => {
-                        if (!isActive) {
+                        if (!isActive && !isCollapsed) {
                           (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--bg-hover)';
                         }
                       }}
                       onMouseLeave={(e) => {
-                        if (!isActive) {
+                        if (!isActive && !isCollapsed) {
                           (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
                         }
                       }}
@@ -149,19 +153,20 @@ export function SidebarNav({ isCollapsed = false }: SidebarNavProps) {
                       {isCollapsed ? (
                         <span
                           style={{
-                            width: '24px',
-                            height: '24px',
-                            borderRadius: '50%',
-                            backgroundColor: 'var(--color-primary)',
-                            color: '#ffffff',
+                            width: '40px',
+                            height: '40px',
+                            flexShrink: 0,
+                            borderRadius: '10px',
+                            backgroundColor: isActive ? 'rgba(191, 19, 19, 0.22)' : 'rgba(255, 255, 255, 0.04)',
+                            border: isActive ? '1px solid rgba(229, 9, 20, 0.7)' : '1px solid rgba(255, 255, 255, 0.08)',
+                            color: isActive ? '#ff4d4d' : '#b4b4c4',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: '10px',
-                            fontWeight: 'var(--font-weight-bold)',
+                            transition: 'all 0.15s ease',
                           }}
                         >
-                          {renderIcon(item.icon, 10)}
+                          {renderIcon(item.icon, 20)}
                         </span>
                       ) : (
                         <>
@@ -169,11 +174,13 @@ export function SidebarNav({ isCollapsed = false }: SidebarNavProps) {
                             style={{
                               width: '20px',
                               flexShrink: 0,
-                              fontWeight: 'var(--font-weight-bold)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
                               color: isActive ? 'var(--color-primary)' : 'var(--text-secondary)',
                             }}
                           >
-                            {renderIcon(item.icon, 12)}
+                            {renderIcon(item.icon, 16)}
                           </span>
                           {item.label}
                         </>
@@ -227,19 +234,19 @@ export function SidebarNav({ isCollapsed = false }: SidebarNavProps) {
                 {isCollapsed ? (
                   <span
                     style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '50%',
-                      backgroundColor: 'var(--color-primary)',
-                      color: '#ffffff',
+                      width: '40px',
+                      height: '40px',
+                      flexShrink: 0,
+                      borderRadius: '10px',
+                      backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      color: '#b4b4c4',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: '10px',
-                      fontWeight: 'var(--font-weight-bold)',
                     }}
                   >
-                    S
+                    {renderIcon('user', 20)}
                   </span>
                 ) : (
                   'Sign In'
