@@ -3218,6 +3218,11 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
       } catch (relErr: any) {
         console.warn('Related articles fetch failed:', relErr.message);
       }
+      let imageUrl: string | null = sqliteArticle.imageUrl || null;
+      if (!imageUrl || imageUrl.includes('/scraped-images/')) {
+        const { resolveArticleImage } = await import('./lib/image-enrichment');
+        imageUrl = await resolveArticleImage(sqliteArticle.title, sqliteArticle.category || undefined);
+      }
       return res.json({
         data: {
           id: sqliteArticle.id,
@@ -3226,7 +3231,7 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
           category: sqliteArticle.category,
           author: { displayName: 'TORN RING Staff' },
           publishedAt: sqliteArticle.publishedAt,
-          imageUrl: sqliteArticle.imageUrl,
+          imageUrl,
           excerpt: sqliteArticle.excerpt,
           content: body,
           score: sqliteArticle.score,

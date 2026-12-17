@@ -182,7 +182,9 @@ export async function resolveArticleImage(title: string, category?: string): Pro
     found = await fetchRedditImage(queries[0]);
   }
 
-  imageCache.set(cacheKey, { url: found, expiresAt: Date.now() + IMAGE_CACHE_TTL_MS });
+  if (found) {
+    imageCache.set(cacheKey, { url: found, expiresAt: Date.now() + IMAGE_CACHE_TTL_MS });
+  }
   return found;
 }
 
