@@ -4,7 +4,8 @@ const IMAGE_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w780';
 
 function cleanTitleForSearch(title: string): string {
-  return title
+  const spaced = !title.includes(' ') && title.includes('-') ? title.replace(/-/g, ' ') : title;
+  return spaced
     .replace(/\s+[-|–—]\s+[^-|–—]{2,45}$/, '')
     .replace(/[‘’“”"'`!?()[\]]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -15,12 +16,12 @@ function extractCandidateQueries(title: string): string[] {
   const cleaned = cleanTitleForSearch(title);
   const candidates: string[] = [];
 
-  // 1. Multi-word capitalized proper noun phrases (e.g. "Robert Downey Jr.", "Avengers Doomsday", "Grand Theft Auto")
+  // 1. Multi-word capitalized proper noun phrases (e.g. "Robert Downey Jr.", "Avengers Doomsday", "GTA 6")
   const properMatches = cleaned.match(/\b([A-Z][a-zA-Z0-9.']+(?:\s+(?:of|the|and|for|in|on|Jr\.?|Sr\.?|II|III|IV|[A-Z][a-zA-Z0-9.']+)){1,4})/g);
   if (properMatches) {
     for (const m of properMatches) {
-      const trimmed = m.trim();
-      if (trimmed.length >= 4 && !/^(How|Why|What|When|Where|Who|Watch|Read|This|That|Here|Best|Top)\b/.test(trimmed)) {
+      const trimmed = m.trim().replace(/^(How|Why|What|When|Where|Who|Watch|Read|This|That|Here|Best|Top)\s+/i, '');
+      if (trimmed.length >= 4) {
         candidates.push(trimmed);
       }
     }
@@ -33,14 +34,18 @@ function extractCandidateQueries(title: string): string[] {
     .slice(0, 4)
     .join(' ');
   if (stripped.length >= 3) candidates.push(stripped);
-  if (cleaned.length >= 3) candidates.push(cleaned);
 
   return [...new Set(candidates)].slice(0, 3);
 }
 
+function wordsOverlap(a: string, b: string): boolean {
+  const wa = new Set(a.toLowerCase().split(/\W+/).filter((w) => w.length >= 3));
+  const wb = b.toLowerCase().split(/\W+/).filter((w) => w.length >= 3);
+  return wb.some((w) => wa.has(w));
+}
+
 async function fetchWikipediaImage(query: string): Promise<string | null> {
   try {
-    // Direct summary lookup first
     const directRes = await fetch(
       `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query.replace(/\s+/g, '_'))}`,
       {
@@ -51,10 +56,9 @@ async function fetchWikipediaImage(query: string): Promise<string | null> {
     if (directRes.ok) {
       const j: any = await directRes.json();
       const img = j?.originalimage?.source || j?.thumbnail?.source;
-      if (img && typeof img === 'string') return img;
+      if (img && typeof img === 'string' && wordsOverlap(query, j?.title || query)) return img;
     }
 
-    // Search fallback on Wikipedia
     const searchRes = await fetch(
       `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&srlimit=1`,
       {
@@ -65,7 +69,7 @@ async function fetchWikipediaImage(query: string): Promise<string | null> {
     if (searchRes.ok) {
       const sj: any = await searchRes.json();
       const pageTitle = sj?.query?.search?.[0]?.title;
-      if (pageTitle) {
+      if (pageTitle && wordsOverlap(query, pageTitle)) {
         const sumRes = await fetch(
           `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pageTitle.replace(/\s+/g, '_'))}`,
           {
@@ -96,8 +100,12 @@ async function fetchTmdbImage(query: string): Promise<string | null> {
     );
     if (!res.ok) return null;
     const j: any = await res.json();
-    const hit = (j?.results || []).find((r: any) => r.backdrop_path || r.poster_path || r.profile_path);
-    const path = hit?.backdrop_path || hit?.poster_path || hit?.profile_path;
+    const hit = (j?.results || []).find(
+      (r: any) =>
+        (r.backdrop_path || r.poster_path || r.profile_path) &&
+        wordsOverlap(query, r.title || r.name || '')
+    );
+    const path = hit?.backdrop_path || hit?.profile_path || hit?.poster_path;
     return path ? `${TMDB_IMG}${path}` : null;
   } catch {
     return null;
@@ -114,7 +122,11 @@ async function fetchRawgImage(query: string): Promise<string | null> {
     );
     if (!res.ok) return null;
     const j: any = await res.json();
-    return j?.results?.[0]?.background_image || null;
+    const hit = j?.results?.[0];
+    if (hit?.background_image && wordsOverlap(query, hit?.name || '')) {
+      return hit.background_image;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -154,15 +166,14 @@ export async function resolveArticleImage(title: string, category?: string): Pro
 
   const queries = extractCandidateQueries(title);
   const cat = (category || '').toLowerCase();
+  const isGaming = ['gaming', 'games', 'reviews', 'guides', 'esports'].includes(cat);
   let found: string | null = null;
 
   for (const q of queries) {
-    if (cat === 'gaming' || cat === 'games' || cat === 'reviews' || cat === 'guides' || cat === 'esports') {
-      found = (await fetchRawgImage(q)) || (await fetchWikipediaImage(q));
-    } else if (cat === 'movies' || cat === 'tv') {
-      found = (await fetchTmdbImage(q)) || (await fetchWikipediaImage(q));
+    if (isGaming) {
+      found = (await fetchTmdbImage(q)) || (await fetchRawgImage(q)) || (await fetchWikipediaImage(q));
     } else {
-      found = (await fetchWikipediaImage(q)) || (await fetchTmdbImage(q)) || (await fetchRawgImage(q));
+      found = (await fetchTmdbImage(q)) || (await fetchWikipediaImage(q));
     }
     if (found) break;
   }
