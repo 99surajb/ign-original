@@ -1836,6 +1836,110 @@ app.get('/api/v1/trends', async (req, res) => {
   }
 });
 
+let gamingPulseCache: { data: any; expiresAt: number } | null = null;
+
+app.get('/api/v1/gaming/pulse', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (!forceRefresh && gamingPulseCache && Date.now() < gamingPulseCache.expiresAt) {
+      return res.json(gamingPulseCache.data);
+    }
+
+    const [gpRes, csRes, ftgRes, redditRes] = await Promise.allSettled([
+      fetch('https://www.gamerpower.com/api/giveaways?type=game', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+      fetch('https://www.cheapshark.com/api/1.0/deals?storeID=1&pageSize=8&sortBy=Savings', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+      fetch('https://www.freetogame.com/api/games?sort-by=popularity', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+      fetch('https://www.reddit.com/r/gaming/hot.json?limit=10', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const giveaways = (gpRes.status === 'fulfilled' && Array.isArray(gpRes.value) ? gpRes.value : [])
+      .slice(0, 6)
+      .map((g: any) => ({
+        id: g.id,
+        title: g.title,
+        worth: g.worth && g.worth !== 'N/A' ? g.worth : 'FREE',
+        thumbnail: g.thumbnail || g.image,
+        platforms: g.platforms || 'PC',
+        url: g.open_giveaway_url || g.gamerpower_url,
+        endDate: g.end_date,
+        users: g.users || 0,
+      }));
+
+    const deals = (csRes.status === 'fulfilled' && Array.isArray(csRes.value) ? csRes.value : [])
+      .slice(0, 6)
+      .map((d: any) => ({
+        dealID: d.dealID,
+        title: d.title,
+        salePrice: d.salePrice,
+        normalPrice: d.normalPrice,
+        savings: Math.round(Number(d.savings) || 0),
+        thumb: d.steamAppID
+          ? `https://cdn.akamai.steamstatic.com/steam/apps/${d.steamAppID}/header.jpg`
+          : d.thumb,
+        steamAppID: d.steamAppID,
+        metacriticScore: d.metacriticScore,
+        url: `https://www.cheapshark.com/redirect?dealID=${d.dealID}`,
+      }));
+
+    const freeToPlay = (ftgRes.status === 'fulfilled' && Array.isArray(ftgRes.value) ? ftgRes.value : [])
+      .slice(0, 6)
+      .map((f: any) => ({
+        id: f.id,
+        title: f.title,
+        thumbnail: f.thumbnail,
+        genre: f.genre,
+        platform: f.platform,
+        shortDescription: f.short_description,
+        url: f.game_url,
+      }));
+
+    const redditChildren =
+      redditRes.status === 'fulfilled' && redditRes.value?.data?.children
+        ? redditRes.value.data.children
+        : [];
+    const reddit = redditChildren
+      .map((c: any) => c.data)
+      .filter((p: any) => p && !p.stickied && p.title)
+      .slice(0, 6)
+      .map((p: any) => ({
+        id: p.id,
+        title: p.title,
+        ups: p.ups || 0,
+        comments: p.num_comments || 0,
+        subreddit: p.subreddit_name_prefixed || 'r/gaming',
+        thumbnail:
+          p.preview?.images?.[0]?.source?.url?.replace(/&amp;/g, '&') ||
+          (p.thumbnail && p.thumbnail.startsWith('http') ? p.thumbnail : null),
+        url: `https://www.reddit.com${p.permalink}`,
+      }));
+
+    const payload = {
+      giveaways,
+      deals,
+      freeToPlay,
+      reddit,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    gamingPulseCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
 app.get('/api/v1/admin/source-health', async (_req, res) => {
   try {
     res.json(getSourceHealth());
