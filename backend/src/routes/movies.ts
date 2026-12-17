@@ -5,6 +5,22 @@ export const moviesRouter = Router();
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w500';
 const TMDB_BACKDROP = 'https://image.tmdb.org/t/p/w1280';
 
+async function fetchTmdbJson(url: string, timeoutMs = 15000): Promise<any | null> {
+  let lastErr: any;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`TMDB HTTP ${r.status}`);
+      return await r.json();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+    }
+  }
+  throw lastErr;
+}
+
 function slugify(title: string): string {
   return title
     .toLowerCase()
@@ -100,29 +116,35 @@ moviesRouter.get('/api/v1/movies/list', async (req, res) => {
   }
 });
 
+const detailCache = new Map<string, { data: any; expiresAt: number }>();
+
 async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return null;
+
+  const cacheKey = `${mediaType}:${idOrSlug}`;
+  const cached = detailCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
 
   const idMatch = /^(\d+)/.exec(idOrSlug);
   let tmdbId = idMatch ? idMatch[1] : null;
 
   if (!tmdbId) {
-    const searchRes = await fetch(
+    const searchJson = await fetchTmdbJson(
       `https://api.themoviedb.org/3/search/${mediaType}?api_key=${apiKey}&query=${encodeURIComponent(idOrSlug.replace(/-/g, ' '))}`,
-      { signal: AbortSignal.timeout(6000) }
+      12000
     );
-    const searchJson: any = await searchRes.json();
     tmdbId = searchJson?.results?.[0]?.id ? String(searchJson.results[0].id) : null;
   }
   if (!tmdbId) return null;
 
-  const r = await fetch(
+  const m = await fetchTmdbJson(
     `https://api.themoviedb.org/3/${mediaType}/${tmdbId}?api_key=${apiKey}&append_to_response=credits,videos,similar,recommendations`,
-    { signal: AbortSignal.timeout(8000) }
+    20000
   );
-  if (!r.ok) return null;
-  const m: any = await r.json();
+  if (!m) return null;
 
   const videos = (m.videos?.results || [])
     .filter((v: any) => v.site === 'YouTube')
@@ -155,7 +177,7 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
   }));
 
   const title = m.title || m.name || 'Untitled';
-  return {
+  const result = {
     id: m.id,
     mediaType,
     category: mediaType === 'tv' ? 'TV' : 'Movies',
@@ -178,6 +200,8 @@ async function handleTmdbDetail(mediaType: 'movie' | 'tv', idOrSlug: string) {
     similar: (m.similar?.results || []).slice(0, 10).map((x: any) => mapTmdbCard(x, mediaType)),
     recommendations: (m.recommendations?.results || []).slice(0, 10).map((x: any) => mapTmdbCard(x, mediaType)),
   };
+  detailCache.set(cacheKey, { data: result, expiresAt: Date.now() + 30 * 60 * 1000 });
+  return result;
 }
 
 moviesRouter.get('/api/v1/movies/detail/:idOrSlug', async (req, res) => {
@@ -185,7 +209,8 @@ moviesRouter.get('/api/v1/movies/detail/:idOrSlug', async (req, res) => {
     const data = await handleTmdbDetail('movie', String(req.params.idOrSlug));
     if (!data) return res.status(404).json({ error: 'not_found' });
     return res.json({ data });
-  } catch {
+  } catch (err) {
+    console.error('[movies/detail] error:', err);
     return res.status(500).json({ error: 'internal_error' });
   }
 });
@@ -195,7 +220,8 @@ moviesRouter.get('/api/v1/tv/detail/:idOrSlug', async (req, res) => {
     const data = await handleTmdbDetail('tv', String(req.params.idOrSlug));
     if (!data) return res.status(404).json({ error: 'not_found' });
     return res.json({ data });
-  } catch {
+  } catch (err) {
+    console.error('[tv/detail] error:', err);
     return res.status(500).json({ error: 'internal_error' });
   }
 });
