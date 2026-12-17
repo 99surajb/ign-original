@@ -196,49 +196,42 @@ aiRouter.post('/api/v1/ai/page-assistant', async (req, res) => {
     'trending gaming tech movies';
 
   let webLinks: Array<{ title: string; url: string; source: string }> = [];
-  try {
-    const { discoverContent } = await import('../lib/discovery-engine');
-    const disc = await discoverContent({
-      region: 'IN',
-      category: ['gaming', 'tech', 'movies', 'tv', 'anime', 'esports', 'sports', 'science'].includes(seg) ? seg : undefined,
-      search: cleanItems[0] ? cleanItems[0].split(/\s+/).slice(0, 5).join(' ') : searchTopic,
-      limit: 3,
-      page: 1,
-    });
-    webLinks = (disc?.items || [])
-      .filter((i: any) => i.sourceUrl && i.title)
-      .slice(0, 3)
-      .map((i: any) => ({
-        title: i.title,
-        url: i.sourceUrl,
-        source: i.sourceName || 'Web',
-      }));
-  } catch {
-    // Non-fatal if discover is slow
-  }
+  const webLinksPromise = (async () => {
+    try {
+      const { fetchGoogleNews } = await import('../lib/discovery-engine');
+      const query = cleanItems[0] ? cleanItems[0].split(/\s+/).slice(0, 4).join(' ') : searchTopic;
+      const items = await Promise.race([
+        fetchGoogleNews(
+          'IN',
+          ['gaming', 'tech', 'movies', 'tv', 'anime', 'esports', 'sports', 'science'].includes(seg) ? seg : undefined,
+          query
+        ),
+        new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 3500)),
+      ]);
+      webLinks = (items || [])
+        .filter((i: any) => i.sourceUrl && i.title)
+        .slice(0, 3)
+        .map((i: any) => ({
+          title: i.title,
+          url: i.sourceUrl,
+          source: i.sourceName || 'Web',
+        }));
+    } catch {
+      // Non-fatal
+    }
+  })();
 
   const fallbackBullets = cleanItems.slice(0, 3).length > 0
     ? cleanItems.slice(0, 3)
     : [`Explore live ${seg || 'trending'} updates on TORN RING.`];
 
-  const fallback = {
-    answer: question
-      ? `Here are the top highlights on ${title.replace(/\s*—.*$/, '')} for "${question}":`
-      : `Live ${mode} highlights for ${path === '/' ? 'TORN RING Home' : path}:`,
-    bullets: fallbackBullets,
-    webLinks,
-    suggestedFollowUps: [
-      'Summarize the top stories on this page',
-      'Explain this for a beginner (Basic)',
-      'Give me the deep-dive angle (Advanced)',
-    ],
-  };
-
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.json(fallback);
+  let aiResult: { answer: string; bullets: string[]; suggestedFollowUps: string[] } | null = null;
 
-  try {
-    const prompt = `You are "Ask TORN RING", an intelligent AI editorial guide on a media, gaming, tech, sports, space, and entertainment platform.
+  const aiPromise = (async () => {
+    if (!apiKey) return;
+    try {
+      const prompt = `You are "Ask TORN RING", an intelligent AI editorial guide on a media, gaming, tech, sports, space, and entertainment platform.
 Return ONLY valid JSON (no markdown fences):
 {
   "answer": "1-2 crisp sentences directly answering the user or summarizing this page",
@@ -254,31 +247,49 @@ Top Headlines/Items on Page:
 ${cleanItems.map((it, i) => `${i + 1}. ${it}`).join('\n')}
 Additional Context: ${cleanSummary}`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        signal: AbortSignal.timeout(12000),
-      }
-    );
-    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
-    const data: any = await response.json();
-    const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const cleaned = rawText.replace(/```json|```/g, '').trim();
-    const parsed = JSON.parse(cleaned);
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+      const data: any = await response.json();
+      const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = rawText.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      aiResult = {
+        answer: typeof parsed?.answer === 'string' && parsed.answer ? parsed.answer : '',
+        bullets: Array.isArray(parsed?.bullets) && parsed.bullets.length ? parsed.bullets.slice(0, 3) : [],
+        suggestedFollowUps:
+          Array.isArray(parsed?.suggestedFollowUps) && parsed.suggestedFollowUps.length
+            ? parsed.suggestedFollowUps.slice(0, 3)
+            : [],
+      };
+    } catch {
+      // Fallback handled below
+    }
+  })();
 
-    return res.json({
-      answer: typeof parsed?.answer === 'string' && parsed.answer ? parsed.answer : fallback.answer,
-      bullets: Array.isArray(parsed?.bullets) && parsed.bullets.length ? parsed.bullets.slice(0, 3) : fallback.bullets,
-      webLinks,
-      suggestedFollowUps:
-        Array.isArray(parsed?.suggestedFollowUps) && parsed.suggestedFollowUps.length
-          ? parsed.suggestedFollowUps.slice(0, 3)
-          : fallback.suggestedFollowUps,
-    });
-  } catch {
-    return res.json(fallback);
-  }
+  await Promise.all([webLinksPromise, aiPromise]);
+
+  return res.json({
+    answer:
+      aiResult?.answer ||
+      (question
+        ? `Here are the top highlights on ${title.replace(/\s*—.*$/, '')} for "${question}":`
+        : `Live ${mode} highlights for ${path === '/' ? 'TORN RING Home' : path}:`),
+    bullets: (aiResult?.bullets?.length ? aiResult.bullets : fallbackBullets).slice(0, 3),
+    webLinks,
+    suggestedFollowUps: aiResult?.suggestedFollowUps?.length
+      ? aiResult.suggestedFollowUps
+      : [
+          'Summarize the top stories on this page',
+          'Explain this for a beginner (Basic)',
+          'Give me the deep-dive angle (Advanced)',
+        ],
+  });
 });

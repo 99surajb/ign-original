@@ -28,7 +28,6 @@ import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminContentPage from './pages/AdminContentPage';
 import DiscoverPage from './pages/DiscoverPage';
 import MediaDetailPage from './pages/MediaDetailPage';
-import { useState } from 'react';
 
 function AppContent() {
   const { sidebarOpen, toggleSidebar } = useSidebar();
