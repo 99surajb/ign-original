@@ -168,8 +168,15 @@ export default function ArticleDetailPage() {
               src={article.imageUrl}
               alt={article.title}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              referrerPolicy="no-referrer"
               onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
+                const img = e.currentTarget as HTMLImageElement;
+                if (!img.dataset.proxied && article.imageUrl?.startsWith('http')) {
+                  img.dataset.proxied = '1';
+                  img.src = `/api/v1/image-proxy?url=${encodeURIComponent(article.imageUrl)}&title=${encodeURIComponent(article.title || '')}`;
+                  return;
+                }
+                img.style.display = 'none';
               }}
             />
           ) : (

@@ -10,7 +10,7 @@
   align-items: flex-start !important;
   width: 100% !important;
   min-height: 100vh !important;
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
 }
 
 /* Left rail / sidebar */
@@ -298,7 +298,7 @@
 /* Mobile-first responsive overrides (must appear after desktop rules) */
 html, body, #root, .app {
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 @media (max-width: 1023px) {

@@ -63,7 +63,7 @@ function renderIcon(iconKey: string | undefined, size: number): React.ReactNode 
   );
 }
 
-export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
+export function SidebarNav({ isCollapsed = false }: SidebarNavProps) {
   const location = useLocation();
 
   const railWidth = isCollapsed ? 68 : 220;
@@ -75,7 +75,7 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
       style={{
         width: railWidth,
         flexShrink: 0,
-        height: 'calc(100vh - var(--space-8))',
+        height: 'calc(100vh - 88px)',
         position: 'sticky',
         top: '72px',
         backgroundColor: 'var(--bg-surface)',
@@ -87,29 +87,6 @@ export function SidebarNav({ isCollapsed = false, onToggle }: SidebarNavProps) {
         transition: 'width 0.2s ease',
       }}
     >
-      {isCollapsed && (
-        <button
-          className="sidebar-hamburger"
-          onClick={onToggle}
-          style={{
-            width: '40px',
-            height: '40px',
-            margin: 'var(--space-3) auto',
-            background: 'transparent',
-            border: '1px solid var(--border-primary)',
-            borderRadius: 'var(--radius-md)',
-            cursor: 'pointer',
-            color: 'var(--text-primary)',
-            fontSize: 'var(--text-lg)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          ≡
-        </button>
-      )}
-
       <div style={{ padding: 'var(--space-4)', overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
         {Object.entries(NAV_SECTIONS).map(([sectionName, items]) => (
           <div key={sectionName} style={{ marginBottom: 'var(--space-6)' }}>

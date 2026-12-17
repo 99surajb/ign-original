@@ -3,6 +3,7 @@ import { Header } from './components/navigation/Header';
 import { Footer } from './components/navigation/Footer';
 import { AskTornRingDrawer } from './components/ai/AskTornRingDrawer';
 import { AuthProvider } from './context/AuthContext';
+import { SidebarProvider, useSidebar } from './context/SidebarContext';
 import { ProtectedRoute } from './components/navigation/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import CategoryFeedPage from './pages/CategoryFeedPage';
@@ -29,16 +30,14 @@ import DiscoverPage from './pages/DiscoverPage';
 import MediaDetailPage from './pages/MediaDetailPage';
 import { useState } from 'react';
 
-function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+function AppContent() {
+  const { sidebarOpen, toggleSidebar } = useSidebar();
 
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <div className="app">
-          <Header sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />
-          <Routes>
-            <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />} />
+    <div className="app">
+      <Header sidebarOpen={sidebarOpen} onToggle={toggleSidebar} />
+      <Routes>
+        <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={toggleSidebar} />} />
             <Route path="/gaming" element={<CategoryFeedPage />} />
             <Route path="/anime" element={<AnimePage />} />
             <Route path="/esports" element={<EsportsPage />} />
@@ -89,9 +88,19 @@ function App() {
             />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
-          <Footer />
-          <AskTornRingDrawer />
-        </div>
+      <Footer />
+      <AskTornRingDrawer />
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <SidebarProvider>
+          <AppContent />
+        </SidebarProvider>
       </AuthProvider>
     </BrowserRouter>
   );

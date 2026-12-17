@@ -81,6 +81,11 @@ export function DiscoverCard({ item }: DiscoverCardProps) {
             referrerPolicy="no-referrer"
             onError={(e) => {
               const img = e.currentTarget as HTMLImageElement;
+              if (!img.dataset.proxied && imageUrl.startsWith('http')) {
+                img.dataset.proxied = '1';
+                img.src = `/api/v1/image-proxy?url=${encodeURIComponent(imageUrl)}&title=${encodeURIComponent(item.title || '')}`;
+                return;
+              }
               img.style.display = 'none';
             }}
           />

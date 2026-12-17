@@ -166,7 +166,8 @@ aiRouter.post('/api/v1/ai/page-assistant', async (req, res) => {
   const {
     path = '/',
     title = 'TORN RING',
-    pageText = '',
+    items = [],
+    pageSummary = '',
     question = '',
     mode = 'standard',
     interests = [],
@@ -179,17 +180,53 @@ aiRouter.post('/api/v1/ai/page-assistant', async (req, res) => {
       ? 'Provide deep technical, industry, lore, or analytical insight for power users.'
       : 'Provide a crisp, scannable editorial briefing.';
 
-  const snippet = String(pageText || '').replace(/\s+/g, ' ').trim().slice(0, 4000);
-  const fallbackLines = snippet
-    .split(/(?<=[.!?])\s+/)
-    .filter((s) => s.length > 30)
-    .slice(0, 3);
+  const cleanItems: string[] = (Array.isArray(items) ? items : [])
+    .map((s: any) => String(s || '').replace(/\s+/g, ' ').trim())
+    .filter((s: string) => s.length >= 6 && s.length <= 180)
+    .slice(0, 12);
+
+  const cleanSummary = String(pageSummary || '').replace(/\s+/g, ' ').trim().slice(0, 1800);
+
+  // Determine search query for external related internet articles
+  const seg = String(path).split('/').filter(Boolean)[0] || '';
+  const searchTopic =
+    (question && question.length > 3 && !/summarize|explain|deep-dive/i.test(question) ? question : '') ||
+    cleanItems[0] ||
+    seg ||
+    'trending gaming tech movies';
+
+  let webLinks: Array<{ title: string; url: string; source: string }> = [];
+  try {
+    const { discoverContent } = await import('../lib/discovery-engine');
+    const disc = await discoverContent({
+      region: 'IN',
+      category: ['gaming', 'tech', 'movies', 'tv', 'anime', 'esports', 'sports', 'science'].includes(seg) ? seg : undefined,
+      search: cleanItems[0] ? cleanItems[0].split(/\s+/).slice(0, 5).join(' ') : searchTopic,
+      limit: 3,
+      page: 1,
+    });
+    webLinks = (disc?.items || [])
+      .filter((i: any) => i.sourceUrl && i.title)
+      .slice(0, 3)
+      .map((i: any) => ({
+        title: i.title,
+        url: i.sourceUrl,
+        source: i.sourceName || 'Web',
+      }));
+  } catch {
+    // Non-fatal if discover is slow
+  }
+
+  const fallbackBullets = cleanItems.slice(0, 3).length > 0
+    ? cleanItems.slice(0, 3)
+    : [`Explore live ${seg || 'trending'} updates on TORN RING.`];
 
   const fallback = {
     answer: question
-      ? `Here is what TORN RING found on "${title}" for your question ("${question}"): ${fallbackLines[0] || 'Browse the cards on this page for the latest live updates.'}`
-      : `Quick ${mode} briefing for ${path}: ${fallbackLines[0] || 'Live updates from TORN RING.'}`,
-    bullets: fallbackLines.length > 0 ? fallbackLines : [`Viewing live feed on ${path}`],
+      ? `Here are the top highlights on ${title.replace(/\s*—.*$/, '')} for "${question}":`
+      : `Live ${mode} highlights for ${path === '/' ? 'TORN RING Home' : path}:`,
+    bullets: fallbackBullets,
+    webLinks,
     suggestedFollowUps: [
       'Summarize the top stories on this page',
       'Explain this for a beginner (Basic)',
@@ -201,20 +238,21 @@ aiRouter.post('/api/v1/ai/page-assistant', async (req, res) => {
   if (!apiKey) return res.json(fallback);
 
   try {
-    const prompt = `You are "Ask TORN RING", an intelligent AI editorial guide embedded across a media, gaming, tech, sports, space, and entertainment platform.
+    const prompt = `You are "Ask TORN RING", an intelligent AI editorial guide on a media, gaming, tech, sports, space, and entertainment platform.
 Return ONLY valid JSON (no markdown fences):
 {
-  "answer": "2-4 crisp sentences directly answering the user or summarizing this page",
-  "bullets": ["3 concise, high-signal bullet points from the page context"],
+  "answer": "1-2 crisp sentences directly answering the user or summarizing this page",
+  "bullets": ["2 to 3 short, crisp, high-signal bullet pointers (max 18 words each)"],
   "suggestedFollowUps": ["3 short clickable follow-up questions relevant to this page"]
 }
 Mode: ${mode} — ${depthInstruction}
 Current Route: ${path}
 Page Title: ${title}
 User Interests: ${Array.isArray(interests) && interests.length ? interests.join(', ') : 'General'}
-User Question: ${question || 'Summarize what is on this page and highlight what matters most right now.'}
-Page Content Snapshot:
-${snippet}`;
+User Question: ${question || 'Summarize the key highlights on this page in 2-3 crisp pointers.'}
+Top Headlines/Items on Page:
+${cleanItems.map((it, i) => `${i + 1}. ${it}`).join('\n')}
+Additional Context: ${cleanSummary}`;
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
@@ -233,7 +271,8 @@ ${snippet}`;
 
     return res.json({
       answer: typeof parsed?.answer === 'string' && parsed.answer ? parsed.answer : fallback.answer,
-      bullets: Array.isArray(parsed?.bullets) && parsed.bullets.length ? parsed.bullets.slice(0, 4) : fallback.bullets,
+      bullets: Array.isArray(parsed?.bullets) && parsed.bullets.length ? parsed.bullets.slice(0, 3) : fallback.bullets,
+      webLinks,
       suggestedFollowUps:
         Array.isArray(parsed?.suggestedFollowUps) && parsed.suggestedFollowUps.length
           ? parsed.suggestedFollowUps.slice(0, 3)
