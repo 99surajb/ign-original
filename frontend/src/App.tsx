@@ -13,6 +13,7 @@ import MoviesPage from './pages/MoviesPage';
 import AnimePage from './pages/AnimePage';
 import ComicsPage from './pages/ComicsPage';
 import EsportsPage from './pages/EsportsPage';
+import SportsPage from './pages/SportsPage';
 import ReviewsPage from './pages/ReviewsPage';
 import GuidesPage from './pages/GuidesPage';
 import TechPage from './pages/TechPage';
@@ -50,7 +51,7 @@ function AppContent() {
             <Route path="/news" element={<CategoryFeedPage />} />
             <Route path="/business" element={<CategoryFeedPage />} />
             <Route path="/science" element={<CategoryFeedPage />} />
-            <Route path="/sports" element={<CategoryFeedPage />} />
+            <Route path="/sports" element={<SportsPage />} />
             <Route path="/lifestyle" element={<CategoryFeedPage />} />
             <Route path="/community" element={<CategoryFeedPage />} />
             <Route path="/discover" element={<DiscoverPage />} />

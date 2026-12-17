@@ -22,6 +22,7 @@ const NAV_SECTIONS: Record<string, NavItem[]> = {
   ],
   Community: [
     { label: 'Esports', to: '/esports', icon: 'controller' },
+    { label: 'Sports', to: '/sports', icon: 'star' },
     { label: 'Tech', to: '/tech', icon: 'cpu' },
     { label: 'Videos', to: '/videos', icon: 'play' },
   ],

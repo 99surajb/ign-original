@@ -509,3 +509,113 @@ feedsRouter.get('/api/v1/feeds/videos', async (req, res) => {
     },
   });
 });
+
+let sportsCache: { matches: any[]; news: any[]; expiresAt: number } | null = null;
+
+feedsRouter.get('/api/v1/feeds/sports', async (_req, res) => {
+  if (sportsCache && Date.now() < sportsCache.expiresAt) {
+    return res.json({ matches: sportsCache.matches, news: sportsCache.news });
+  }
+
+  const scoreboardEndpoints = [
+    { sport: 'Football', league: 'Premier League', url: 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard' },
+    { sport: 'Football', league: 'Champions League', url: 'https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard' },
+    { sport: 'Basketball', league: 'NBA', url: 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard' },
+    { sport: 'Formula 1', league: 'F1', url: 'https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard' },
+    { sport: 'Tennis', league: 'ATP', url: 'https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard' },
+    { sport: 'Cricket', league: 'International', url: 'https://site.api.espn.com/apis/site/v2/sports/cricket/8676/scoreboard' },
+  ];
+
+  const newsEndpoints = [
+    { sport: 'Football', url: 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news?limit=6' },
+    { sport: 'Basketball', url: 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=6' },
+    { sport: 'Formula 1', url: 'https://site.api.espn.com/apis/site/v2/sports/racing/f1/news?limit=5' },
+    { sport: 'Tennis', url: 'https://site.api.espn.com/apis/site/v2/sports/tennis/atp/news?limit=5' },
+  ];
+
+  const [sbResults, newsResults] = await Promise.all([
+    Promise.allSettled(
+      scoreboardEndpoints.map((e) =>
+        fetch(e.url, { signal: AbortSignal.timeout(5500) })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => ({ meta: e, data: j }))
+      )
+    ),
+    Promise.allSettled(
+      newsEndpoints.map((e) =>
+        fetch(e.url, { signal: AbortSignal.timeout(5500) })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => ({ sport: e.sport, data: j }))
+      )
+    ),
+  ]);
+
+  const matches: any[] = [];
+  for (const r of sbResults) {
+    if (r.status !== 'fulfilled' || !r.value?.data) continue;
+    const { meta, data } = r.value;
+    for (const ev of data?.events || []) {
+      const comp = ev?.competitions?.[0];
+      const competitors = comp?.competitors || [];
+      const home = competitors[0];
+      const away = competitors[1];
+      const state = ev?.status?.type?.state || 'pre'; // 'in' | 'pre' | 'post'
+      matches.push({
+        id: `espn-${meta.sport}-${ev.id}`,
+        sport: meta.sport,
+        league: meta.league,
+        name: ev.shortName || ev.name || 'Match',
+        team1: home?.team?.shortDisplayName || home?.team?.displayName || home?.athlete?.displayName || 'TBD',
+        team2: away?.team?.shortDisplayName || away?.team?.displayName || away?.athlete?.displayName || 'TBD',
+        logo1: home?.team?.logo || null,
+        logo2: away?.team?.logo || null,
+        score1: home?.score ?? null,
+        score2: away?.score ?? null,
+        status: state === 'in' ? 'live' : state === 'post' ? 'completed' : 'upcoming',
+        statusDetail: ev?.status?.type?.shortDetail || ev?.status?.type?.description || '',
+        date: ev.date || '',
+        venue: comp?.venue?.fullName || '',
+      });
+    }
+  }
+
+  const news: any[] = [];
+  for (const r of newsResults) {
+    if (r.status !== 'fulfilled' || !r.value?.data) continue;
+    const { sport, data } = r.value;
+    for (const a of data?.articles || []) {
+      if (!a?.headline) continue;
+      news.push({
+        id: `espn-news-${a.id || slugify(a.headline)}`,
+        slug: slugify(a.headline),
+        title: a.headline,
+        summary: a.description || a.headline,
+        imageUrl: a?.images?.[0]?.url || null,
+        sport,
+        sourceName: `ESPN ${sport}`,
+        sourceUrl: a?.links?.web?.href || 'https://www.espn.com',
+        publishedAt: a.published || new Date().toISOString(),
+      });
+    }
+  }
+
+  if (matches.length > 0 || news.length > 0) {
+    sportsCache = { matches, news, expiresAt: Date.now() + 5 * 60 * 1000 };
+    if (news.length > 0) {
+      void persistDiscoveredArticles(
+        news.map((i) => ({
+          slug: i.slug,
+          title: i.title,
+          excerpt: i.summary,
+          body: i.summary,
+          imageUrl: i.imageUrl,
+          sourceName: i.sourceName,
+          sourceUrl: i.sourceUrl,
+          publishedAt: i.publishedAt,
+        }))
+      );
+    }
+  }
+
+  return res.json({ matches, news });
+});

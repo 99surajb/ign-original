@@ -17,6 +17,7 @@ export function PrimaryNavigation({ items }: PrimaryNavigationProps) {
     { label: 'Gaming', to: '/gaming' },
     { label: 'Anime', to: '/anime' },
     { label: 'Esports', to: '/esports' },
+    { label: 'Sports', to: '/sports' },
     { label: 'Tech', to: '/tech' },
     { label: 'Reviews', to: '/reviews' },
     { label: 'Videos', to: '/videos' },

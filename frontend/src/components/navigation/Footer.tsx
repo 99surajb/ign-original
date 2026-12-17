@@ -164,6 +164,7 @@ export function Footer({ className }: FooterProps) {
               <li><Link to="/gaming" style={linkStyle}>Gaming</Link></li>
               <li><Link to="/anime" style={linkStyle}>Anime</Link></li>
               <li><Link to="/esports" style={linkStyle}>Esports</Link></li>
+              <li><Link to="/sports" style={linkStyle}>Sports</Link></li>
               <li><Link to="/tech" style={linkStyle}>Tech</Link></li>
               <li><Link to="/reviews" style={linkStyle}>Reviews</Link></li>
               <li><Link to="/videos" style={linkStyle}>Videos</Link></li>
