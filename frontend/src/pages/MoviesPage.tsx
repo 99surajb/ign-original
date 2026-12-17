@@ -170,7 +170,7 @@ export default function MoviesPage() {
 
         {loading ? (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-10)' }}>
-            <LoadingSpinner size="md" label={isTV ? 'Loading TV shows...' : 'Loading movies...'} />
+            <LoadingSpinner size="base" label={isTV ? 'Loading TV shows...' : 'Loading movies...'} />
           </div>
         ) : (
           <>
