@@ -7,6 +7,9 @@ import HomePage from './pages/HomePage';
 import CategoryFeedPage from './pages/CategoryFeedPage';
 import GamesDirectoryPage from './pages/GamesDirectoryPage';
 import MoviesPage from './pages/MoviesPage';
+import AnimePage from './pages/AnimePage';
+import ComicsPage from './pages/ComicsPage';
+import EsportsPage from './pages/EsportsPage';
 import PersonDetailPage from './pages/PersonDetailPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import VideosPage from './pages/VideosPage';
@@ -33,14 +36,14 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={() => setSidebarOpen((p) => !p)} />} />
             <Route path="/gaming" element={<CategoryFeedPage />} />
-            <Route path="/anime" element={<CategoryFeedPage />} />
-            <Route path="/esports" element={<CategoryFeedPage />} />
+            <Route path="/anime" element={<AnimePage />} />
+            <Route path="/esports" element={<EsportsPage />} />
             <Route path="/tech" element={<CategoryFeedPage />} />
             <Route path="/reviews" element={<CategoryFeedPage />} />
             <Route path="/guides" element={<CategoryFeedPage />} />
             <Route path="/tv" element={<MoviesPage />} />
             <Route path="/movies" element={<MoviesPage />} />
-            <Route path="/comics" element={<CategoryFeedPage />} />
+            <Route path="/comics" element={<ComicsPage />} />
             <Route path="/news" element={<CategoryFeedPage />} />
             <Route path="/business" element={<CategoryFeedPage />} />
             <Route path="/science" element={<CategoryFeedPage />} />
