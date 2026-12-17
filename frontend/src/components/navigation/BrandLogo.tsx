@@ -28,12 +28,16 @@ export function BrandLogo({ className }: BrandLogoProps) {
         style={{ width: '2.5rem', height: '2.5rem', objectFit: 'contain' }}
         loading="eager"
       />
-      <span style={{
-        background: 'linear-gradient(90deg, var(--text-primary) 0%, var(--color-primary) 100%)',
-        WebkitBackgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        backgroundClip: 'text',
-      }}>
+      <span
+        className="brand-wordmark"
+        style={{
+          whiteSpace: 'nowrap',
+          background: 'linear-gradient(90deg, var(--text-primary) 0%, var(--color-primary) 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          backgroundClip: 'text',
+        }}
+      >
         TORN RING
       </span>
     </Link>

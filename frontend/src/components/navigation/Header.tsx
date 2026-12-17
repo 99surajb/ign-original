@@ -56,8 +56,8 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
         borderBottom: '1px solid var(--border-primary)',
       }}
     >
-      <div className="header-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--space-4) var(--space-8)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+      <div className="header-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--space-4) var(--space-8)', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0, flexShrink: 0 }}>
           <IconButton
             icon={menuSvg}
             label={window.innerWidth < 1100 ? (isMobileOpen ? 'Close menu' : 'Open menu') : (sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar')}
@@ -77,7 +77,7 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
 
         <PrimaryNavigation />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
           <Button
             variant="ghost"
             size="sm"
@@ -88,10 +88,12 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
               gap: 'var(--space-2)',
               fontSize: 'var(--text-sm)',
               fontWeight: 'var(--font-weight-medium)',
+              whiteSpace: 'nowrap',
             }}
           >
             <span style={{ fontSize: '14px' }}>🔍</span>
-            Search <span style={{ fontSize: '12px', opacity: 0.7 }}>Ctrl+K</span>
+            <span className="header-search-label">Search</span>
+            <span className="header-search-shortcut" style={{ fontSize: '12px', opacity: 0.7 }}>Ctrl+K</span>
           </Button>
 
           {isLoggedIn ? (

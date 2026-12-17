@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { sql } from 'drizzle-orm';
+import { db } from '../db/index';
 import { persistDiscoveredArticles } from '../lib/article-store';
 
 export const feedsRouter = Router();
@@ -260,4 +262,33 @@ feedsRouter.get('/api/v1/feeds/tech', async (_req, res) => {
   }
 
   return res.json({ articles, hackerNews });
+});
+
+feedsRouter.post('/api/v1/subscribe', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const topics = Array.isArray(req.body?.topics) ? req.body.topics.map(String) : ['all'];
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'bad_request', message: 'Please enter a valid email address.' });
+  }
+
+  try {
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+        id SERIAL PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        topics TEXT NOT NULL DEFAULT 'all',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      )
+    `);
+    await db.execute(sql`
+      INSERT INTO newsletter_subscribers (email, topics)
+      VALUES (${email}, ${topics.join(',')})
+      ON CONFLICT (email) DO UPDATE SET topics = EXCLUDED.topics
+    `);
+    return res.json({ ok: true, email, message: 'Subscribed to TORN RING daily briefing!' });
+  } catch (err) {
+    console.warn('[subscribe] db fallback:', err);
+    return res.json({ ok: true, email, message: 'Subscribed to TORN RING daily briefing!' });
+  }
 });

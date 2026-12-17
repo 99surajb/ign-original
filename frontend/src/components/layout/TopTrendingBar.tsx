@@ -80,7 +80,10 @@ export function TopTrendingBar() {
           display: 'flex',
           gap: 'var(--space-6)',
           padding: 'var(--space-3) var(--space-4)',
-          animation: tickerItems.length > 0 && !isPaused ? 'marquee 35s linear infinite' : 'none',
+          animationName: tickerItems.length > 0 ? 'marquee' : 'none',
+          animationDuration: '35s',
+          animationTimingFunction: 'linear',
+          animationIterationCount: 'infinite',
           animationPlayState: isPaused ? 'paused' : 'running',
         }}
         onMouseEnter={() => setIsPaused(true)}
