@@ -319,8 +319,28 @@ feedsRouter.get('/api/v1/feeds/topics', async (req, res) => {
           publishedAt: a.published_at || new Date().toISOString(),
         });
       }
+    } else if (topic === 'sports') {
+      const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/news?limit=15', {
+        signal: AbortSignal.timeout(6000),
+      });
+      const j: any = await r.json();
+      for (const a of j?.articles || []) {
+        if (!a?.headline) continue;
+        const img = a?.images?.[0]?.url || null;
+        items.push({
+          id: `espn-${a.id || slugify(a.headline)}`,
+          slug: slugify(a.headline),
+          title: a.headline,
+          summary: a.description || a.headline,
+          imageUrl: img,
+          category: 'SPORTS',
+          sourceName: 'ESPN',
+          sourceUrl: a?.links?.web?.href || 'https://www.espn.com',
+          publishedAt: a.published || new Date().toISOString(),
+        });
+      }
     } else {
-      const sub = topic === 'sports' ? 'sports' : 'worldnews';
+      const sub = 'worldnews';
       const r = await fetch(`https://www.reddit.com/r/${sub}/hot.json?limit=16`, {
         headers: { 'User-Agent': 'TornRingBot/1.0' },
         signal: AbortSignal.timeout(6000),
