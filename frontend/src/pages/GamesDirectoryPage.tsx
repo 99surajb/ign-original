@@ -110,7 +110,35 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
 
   return (
     <AppShell>
-      <section className="games-directory" style={{ marginBottom: 'var(--space-10)' }}>
+      <section className="games-directory" style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6) var(--space-4)', marginBottom: 'var(--space-10)' }}>
+        <div style={{ marginBottom: 'var(--space-6)' }}>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
+            TORN RING GAMES STOREFRONT
+          </h1>
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', margin: '4px 0 12px 0' }}>
+            Browse games, compare platforms, and jump straight to Steam, Xbox, PlayStation, Epic &amp; GOG
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {[
+              { name: 'Steam Store', url: 'https://store.steampowered.com' },
+              { name: 'Xbox Store', url: 'https://www.xbox.com/games' },
+              { name: 'PlayStation Store', url: 'https://store.playstation.com' },
+              { name: 'Epic Games Store', url: 'https://store.epicgames.com' },
+              { name: 'GOG.com', url: 'https://www.gog.com' },
+              { name: 'PC Game Deals', url: 'https://www.cheapshark.com' },
+            ].map((st) => (
+              <a
+                key={st.name}
+                href={st.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '11px', fontWeight: 700, textDecoration: 'none' }}
+              >
+                {st.name} ↗
+              </a>
+            ))}
+          </div>
+        </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
             <input

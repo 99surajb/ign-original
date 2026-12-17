@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext';
 import { SidebarProvider, useSidebar } from './context/SidebarContext';
 import { ProtectedRoute } from './components/navigation/ProtectedRoute';
 import HomePage from './pages/HomePage';
+import GamingPage from './pages/GamingPage';
 import CategoryFeedPage from './pages/CategoryFeedPage';
 import GamesDirectoryPage from './pages/GamesDirectoryPage';
 import MoviesPage from './pages/MoviesPage';
@@ -37,7 +38,7 @@ function AppContent() {
       <Header sidebarOpen={sidebarOpen} onToggle={toggleSidebar} />
       <Routes>
         <Route path="/" element={<HomePage sidebarOpen={sidebarOpen} onToggle={toggleSidebar} />} />
-            <Route path="/gaming" element={<CategoryFeedPage />} />
+            <Route path="/gaming" element={<GamingPage />} />
             <Route path="/anime" element={<AnimePage />} />
             <Route path="/esports" element={<EsportsPage />} />
             <Route path="/tech" element={<TechPage />} />

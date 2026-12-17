@@ -2374,41 +2374,89 @@ app.get('/api/v1/games/:slug', async (req, res) => {
       return res.status(400).json({ error: 'invalid_request', message: 'Missing slug parameter.', code: 400 });
     }
 
-    // Try RAWG FIRST — faster and more reliable than IGDB (no OAuth needed)
-    // RAWG search endpoint finds games by name/slug quickly
+    // Try RAWG full detail endpoint first (returns description_raw, stores, screenshots)
     try {
-      const rawgSearchRes = await fetchRAWGGames({ search: slug.replace(/-/g, ' '), page: 1, pageSize: 10 });
-      const rawgGame = rawgSearchRes.find((g: any) =>
-        g.slug === slug ||
-        slugify(g.title || '') === slug ||
-        g.title?.toLowerCase().includes(slug.replace(/-/g, ' '))
-      );
-      if (rawgGame) {
-        return res.json({
-          data: {
-            id: `rawg-${rawgGame.id}`,
-            title: rawgGame.title,
-            slug: rawgGame.slug,
-            excerpt: rawgGame.excerpt || '',
-            body: rawgGame.excerpt || '',
-            imageUrl: rawgGame.coverImageUrl,
-            backdropImageUrl: rawgGame.coverImageUrl,
-            publishedAt: rawgGame.releaseDate || null,
-            author: 'RAWG',
-            category: 'Gaming',
-            sourceName: 'RAWG',
-            sourceUrl: rawgGame.storeUrl,
-            score: rawgGame.rating ?? undefined,
-            coverImageUrl: rawgGame.coverImageUrl,
-            genres: rawgGame.genres || [],
-            platforms: rawgGame.platforms || [],
-            screenshots: [],
-            rating: rawgGame.rating ?? undefined,
-            videoId: null,
-          },
+      const rawgKey = process.env.RAWG_API_KEY || '';
+      if (rawgKey) {
+        let detailRes = await fetch(`https://api.rawg.io/api/games/${encodeURIComponent(slug)}?key=${rawgKey}`, {
+          signal: AbortSignal.timeout(7000),
         });
+        let detailJson: any = detailRes.ok ? await detailRes.json() : null;
+
+        if (!detailJson || !detailJson.id) {
+          const searchHits = await fetchRAWGGames({ search: slug.replace(/-/g, ' '), page: 1, pageSize: 5 });
+          const hit = searchHits[0];
+          if (hit?.id) {
+            detailRes = await fetch(`https://api.rawg.io/api/games/${hit.id}?key=${rawgKey}`, {
+              signal: AbortSignal.timeout(7000),
+            });
+            detailJson = detailRes.ok ? await detailRes.json() : null;
+          }
+        }
+
+        if (detailJson && detailJson.id) {
+          const [storesRes, screensRes] = await Promise.allSettled([
+            fetch(`https://api.rawg.io/api/games/${detailJson.id}/stores?key=${rawgKey}`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json()),
+            fetch(`https://api.rawg.io/api/games/${detailJson.id}/screenshots?key=${rawgKey}`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json()),
+          ]);
+
+          const storeNames: Record<number, string> = {
+            1: 'Steam',
+            2: 'Xbox Store',
+            3: 'PlayStation Store',
+            4: 'App Store',
+            5: 'GOG',
+            6: 'Nintendo eShop',
+            7: 'Xbox 360 Store',
+            8: 'Google Play',
+            9: 'itch.io',
+            11: 'Epic Games',
+          };
+
+          const stores =
+            storesRes.status === 'fulfilled' && Array.isArray((storesRes.value as any)?.results)
+              ? (storesRes.value as any).results
+                  .filter((s: any) => s.url)
+                  .map((s: any) => ({
+                    name: storeNames[s.store_id] || 'Official Store',
+                    url: s.url,
+                  }))
+              : [];
+
+          const screenshots =
+            screensRes.status === 'fulfilled' && Array.isArray((screensRes.value as any)?.results)
+              ? (screensRes.value as any).results.slice(0, 6).map((s: any) => s.image).filter(Boolean)
+              : [];
+
+          const bodyText = detailJson.description_raw || (detailJson.description || '').replace(/<[^>]+>/g, ' ').trim();
+
+          return res.json({
+            data: {
+              id: `rawg-${detailJson.id}`,
+              title: detailJson.name,
+              slug: detailJson.slug || slug,
+              excerpt: bodyText ? bodyText.slice(0, 260) : '',
+              body: bodyText,
+              imageUrl: detailJson.background_image || null,
+              backdropImageUrl: detailJson.background_image_additional || detailJson.background_image || null,
+              publishedAt: detailJson.released || null,
+              author: (detailJson.developers || []).map((d: any) => d.name).join(', ') || 'RAWG',
+              category: 'Gaming',
+              sourceName: 'RAWG',
+              sourceUrl: detailJson.website || `https://rawg.io/games/${detailJson.slug || slug}`,
+              score: detailJson.metacritic || (detailJson.rating ? Math.round(detailJson.rating * 20) : undefined),
+              coverImageUrl: detailJson.background_image || null,
+              genres: (detailJson.genres || []).map((g: any) => g.name),
+              platforms: (detailJson.platforms || []).map((p: any) => p.platform?.name).filter(Boolean),
+              stores,
+              screenshots,
+              rating: detailJson.rating ?? undefined,
+              videoId: null,
+            },
+          });
+        }
       }
-    } catch (rawgErr: any) {
+    } catch {
       // RAWG unavailable, fall through to IGDB
     }
 

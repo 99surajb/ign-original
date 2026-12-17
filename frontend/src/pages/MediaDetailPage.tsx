@@ -70,6 +70,8 @@ export default function MediaDetailPage() {
 
   const [relatedNews, setRelatedNews] = useState<any[]>([]);
   const [deals, setDeals] = useState<any[]>([]);
+  const [aiBrief, setAiBrief] = useState<string[]>([]);
+  const [aiBriefLoading, setAiBriefLoading] = useState(false);
   const [activeVideoKey, setActiveVideoKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,7 +110,8 @@ export default function MediaDetailPage() {
           setMedia(normalized);
           setError(null);
           if (normalized.title) {
-            fetch(`/api/v1/discover?search=${encodeURIComponent(normalized.title)}&limit=4`)
+            const newsQuery = pathType === 'anime' ? `${normalized.title} anime` : normalized.title;
+            fetch(`/api/v1/discover?search=${encodeURIComponent(newsQuery)}&limit=4`)
               .then((r) => r.json())
               .then((j) => setRelatedNews(Array.isArray(j?.items) ? j.items : []))
               .catch(() => {});
@@ -118,6 +121,23 @@ export default function MediaDetailPage() {
                 .then((r) => r.json())
                 .then((j) => setDeals(Array.isArray(j?.data) ? j.data : []))
                 .catch(() => {});
+            }
+
+            if (pathType === 'game' || pathType === 'anime') {
+              setAiBriefLoading(true);
+              fetch('/api/v1/ai/summarize', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  title: `${normalized.title} (${pathType})`,
+                  content: normalized.body || normalized.excerpt || normalized.title,
+                  sourceName: normalized.sourceName || 'TORN RING',
+                }),
+              })
+                .then((r) => r.json())
+                .then((j) => setAiBrief(Array.isArray(j?.keyPoints) ? j.keyPoints : []))
+                .catch(() => {})
+                .finally(() => setAiBriefLoading(false));
             }
           }
         }
@@ -530,6 +550,62 @@ export default function MediaDetailPage() {
                     <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '4px' }}>{n.sourceName || 'News'}</div>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.35 }}>{n.title}</div>
                   </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* AI Summary for Games & Anime */}
+          {(pathType === 'game' || pathType === 'anime') && (aiBriefLoading || aiBrief.length > 0) && (
+            <section style={{ marginBottom: 'var(--space-8)', padding: '18px', borderRadius: '14px', border: '1px solid rgba(229,9,20,0.4)', background: 'linear-gradient(135deg, rgba(229,9,20,0.1) 0%, var(--bg-surface) 100%)' }}>
+              <div style={{ fontSize: '11px', fontWeight: 800, color: '#ff5a5a', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>
+                ✦ TORN RING AI Summary &amp; Highlights
+              </div>
+              {aiBriefLoading ? (
+                <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Generating AI summary...</div>
+              ) : (
+                <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px', color: 'var(--text-primary)', fontSize: '13px', lineHeight: 1.55 }}>
+                  {aiBrief.map((pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* Store Links (Steam, Xbox, PlayStation, Epic, GOG) */}
+          {Array.isArray((media as any).stores) && (media as any).stores.length > 0 && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+                Where to Buy &amp; Official Stores
+              </h2>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                {(media as any).stores.map((s: any, idx: number) => (
+                  <a
+                    key={idx}
+                    href={s.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ padding: '10px 18px', borderRadius: '999px', background: 'var(--color-primary)', color: '#fff', fontSize: '13px', fontWeight: 700, textDecoration: 'none' }}
+                  >
+                    {s.name} ↗
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Screenshots */}
+          {Array.isArray((media as any).screenshots) && (media as any).screenshots.length > 0 && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>
+                Screenshots
+              </h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px' }}>
+                {(media as any).screenshots.map((src: string, idx: number) => (
+                  <div key={idx} style={{ aspectRatio: '16/9', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--border-primary)', background: '#111' }}>
+                    <img src={src} alt={`${media.title} screenshot ${idx + 1}`} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
                 ))}
               </div>
             </section>
