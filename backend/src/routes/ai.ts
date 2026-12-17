@@ -161,3 +161,85 @@ aiRouter.get('/api/v1/ai/youtube', async (req, res) => {
     return res.json({ videoId: null });
   }
 });
+
+aiRouter.post('/api/v1/ai/page-assistant', async (req, res) => {
+  const {
+    path = '/',
+    title = 'TORN RING',
+    pageText = '',
+    question = '',
+    mode = 'standard',
+    interests = [],
+  } = req.body || {};
+
+  const depthInstruction =
+    mode === 'basic'
+      ? 'Explain in simple, beginner-friendly language with zero jargon (ELI5 style).'
+      : mode === 'advanced'
+      ? 'Provide deep technical, industry, lore, or analytical insight for power users.'
+      : 'Provide a crisp, scannable editorial briefing.';
+
+  const snippet = String(pageText || '').replace(/\s+/g, ' ').trim().slice(0, 4000);
+  const fallbackLines = snippet
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => s.length > 30)
+    .slice(0, 3);
+
+  const fallback = {
+    answer: question
+      ? `Here is what TORN RING found on "${title}" for your question ("${question}"): ${fallbackLines[0] || 'Browse the cards on this page for the latest live updates.'}`
+      : `Quick ${mode} briefing for ${path}: ${fallbackLines[0] || 'Live updates from TORN RING.'}`,
+    bullets: fallbackLines.length > 0 ? fallbackLines : [`Viewing live feed on ${path}`],
+    suggestedFollowUps: [
+      'Summarize the top stories on this page',
+      'Explain this for a beginner (Basic)',
+      'Give me the deep-dive angle (Advanced)',
+    ],
+  };
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.json(fallback);
+
+  try {
+    const prompt = `You are "Ask TORN RING", an intelligent AI editorial guide embedded across a media, gaming, tech, sports, space, and entertainment platform.
+Return ONLY valid JSON (no markdown fences):
+{
+  "answer": "2-4 crisp sentences directly answering the user or summarizing this page",
+  "bullets": ["3 concise, high-signal bullet points from the page context"],
+  "suggestedFollowUps": ["3 short clickable follow-up questions relevant to this page"]
+}
+Mode: ${mode} — ${depthInstruction}
+Current Route: ${path}
+Page Title: ${title}
+User Interests: ${Array.isArray(interests) && interests.length ? interests.join(', ') : 'General'}
+User Question: ${question || 'Summarize what is on this page and highlight what matters most right now.'}
+Page Content Snapshot:
+${snippet}`;
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+    const data: any = await response.json();
+    const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const cleaned = rawText.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    return res.json({
+      answer: typeof parsed?.answer === 'string' && parsed.answer ? parsed.answer : fallback.answer,
+      bullets: Array.isArray(parsed?.bullets) && parsed.bullets.length ? parsed.bullets.slice(0, 4) : fallback.bullets,
+      suggestedFollowUps:
+        Array.isArray(parsed?.suggestedFollowUps) && parsed.suggestedFollowUps.length
+          ? parsed.suggestedFollowUps.slice(0, 3)
+          : fallback.suggestedFollowUps,
+    });
+  } catch {
+    return res.json(fallback);
+  }
+});

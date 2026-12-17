@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Header } from './components/navigation/Header';
 import { Footer } from './components/navigation/Footer';
+import { AskTornRingDrawer } from './components/ai/AskTornRingDrawer';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/navigation/ProtectedRoute';
 import HomePage from './pages/HomePage';
@@ -89,6 +90,7 @@ function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
           <Footer />
+          <AskTornRingDrawer />
         </div>
       </AuthProvider>
     </BrowserRouter>

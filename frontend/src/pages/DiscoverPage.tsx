@@ -4,6 +4,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { LoadingSpinner } from '@/components';
 import { api } from '@/lib/api';
 import { DiscoverCard } from '@/components/discover/DiscoverCard';
+import { getTopInterests, recordInterest } from '@/lib/personalization';
 
 interface WidgetData {
   title: string;
@@ -51,6 +52,7 @@ export default function DiscoverPage() {
   const [widgets, setWidgets] = useState<WidgetData[]>([]);
   const [trendingVideos, setTrendingVideos] = useState<any[]>([]);
   const [trendingGames, setTrendingGames] = useState<any[]>([]);
+  const [topInterests] = useState<string[]>(() => getTopInterests(3));
 
   useEffect(() => {
     api.getVideos({ page: 1, limit: 4 }).then((r) => setTrendingVideos(r.data || [])).catch(() => {});
@@ -62,6 +64,7 @@ export default function DiscoverPage() {
       if (newPage === 1) setLoading(true);
       else setLoadingMore(true);
       try {
+        recordInterest(categoryFilter);
         const catLower = categoryFilter.toLowerCase();
         if (['space', 'ai', 'education', 'world'].includes(catLower)) {
           const tRes = await fetch(`/api/v1/feeds/topics?topic=${catLower}&page=${newPage}`).then((r) => r.json());
@@ -233,6 +236,33 @@ export default function DiscoverPage() {
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: '4px', letterSpacing: '0.04em' }}>
                 🔥 TRENDING NOW • LIVE GOOGLE NEWS &amp; TRENDS
               </div>
+              {topInterests.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
+                  <span style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-primary)', letterSpacing: '0.06em' }}>
+                    ✦ FOR YOU:
+                  </span>
+                  {topInterests.map((interest) => (
+                    <button
+                      key={interest}
+                      type="button"
+                      onClick={() => handleCategoryChange(interest.charAt(0).toUpperCase() + interest.slice(1))}
+                      style={{
+                        padding: '2px 10px',
+                        borderRadius: '999px',
+                        border: '1px solid var(--border-primary)',
+                        background: 'var(--bg-tertiary)',
+                        color: 'var(--text-primary)',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        textTransform: 'capitalize',
+                      }}
+                    >
+                      {interest}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: '999px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
               {REGIONS.map((r) => (
