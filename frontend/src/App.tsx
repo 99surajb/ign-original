@@ -10,6 +10,8 @@ import MoviesPage from './pages/MoviesPage';
 import AnimePage from './pages/AnimePage';
 import ComicsPage from './pages/ComicsPage';
 import EsportsPage from './pages/EsportsPage';
+import ReviewsPage from './pages/ReviewsPage';
+import GuidesPage from './pages/GuidesPage';
 import PersonDetailPage from './pages/PersonDetailPage';
 import ArticleDetailPage from './pages/ArticleDetailPage';
 import VideosPage from './pages/VideosPage';
@@ -39,8 +41,8 @@ function App() {
             <Route path="/anime" element={<AnimePage />} />
             <Route path="/esports" element={<EsportsPage />} />
             <Route path="/tech" element={<CategoryFeedPage />} />
-            <Route path="/reviews" element={<CategoryFeedPage />} />
-            <Route path="/guides" element={<CategoryFeedPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
+            <Route path="/guides" element={<GuidesPage />} />
             <Route path="/tv" element={<MoviesPage />} />
             <Route path="/movies" element={<MoviesPage />} />
             <Route path="/comics" element={<ComicsPage />} />

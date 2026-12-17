@@ -23,7 +23,7 @@ interface MediaDetail {
   author: { displayName: string };
   sourceName: string;
   sourceUrl?: string;
-  type: 'anime' | 'movie' | 'tv' | 'esports';
+  type: 'anime' | 'movie' | 'tv' | 'esports' | 'game';
   score: number | null;
   genres?: string[];
   studios?: string[];
@@ -52,6 +52,7 @@ export default function MediaDetailPage() {
   // We detect the type from the URL path
   const pathType = (() => {
     const path = window.location.pathname;
+    if (path.includes('/games/')) return 'game';
     if (path.includes('/anime/')) return 'anime';
     if (path.includes('/movies/')) return 'movie';
     if (path.includes('/tv/')) return 'tv';
@@ -60,6 +61,7 @@ export default function MediaDetailPage() {
   })();
 
   const API_ENDPOINTS: Record<string, string> = {
+    game: `/api/v1/games/${slug}`,
     anime: `/api/v1/anime/${slug}`,
     movie: `/api/v1/movies/detail/${slug}`,
     tv: `/api/v1/tv/detail/${slug}`,
@@ -67,6 +69,7 @@ export default function MediaDetailPage() {
   };
 
   const [relatedNews, setRelatedNews] = useState<any[]>([]);
+  const [deals, setDeals] = useState<any[]>([]);
   const [activeVideoKey, setActiveVideoKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,17 +93,17 @@ export default function MediaDetailPage() {
           const d = data.data;
           const normalized: MediaDetail = {
             ...d,
-            category: d.category || (pathType === 'tv' ? 'TV' : pathType === 'movie' ? 'Movies' : pathType),
-            excerpt: d.excerpt || d.overview || '',
-            body: d.body || d.overview || '',
-            imageUrl: d.imageUrl || d.posterUrl,
-            backdropImageUrl: d.backdropImageUrl || d.backdropUrl,
+            category: d.category || (pathType === 'tv' ? 'TV' : pathType === 'movie' ? 'Movies' : pathType === 'game' ? 'Games' : pathType),
+            excerpt: d.excerpt || d.overview || d.description || '',
+            body: d.body || d.overview || d.description || '',
+            imageUrl: d.imageUrl || d.posterUrl || d.coverImageUrl,
+            backdropImageUrl: d.backdropImageUrl || d.backdropUrl || d.coverImageUrl,
             publishedAt: d.publishedAt || d.releaseDate,
-            score: d.score ?? (d.rating ? Math.round(d.rating * 10) : null),
+            score: d.score ?? (d.rating ? Math.round(d.rating * 10) : d.metacriticScore ?? null),
             director: d.director || (Array.isArray(d.directors) ? d.directors.join(', ') : null),
             type: d.type || pathType,
             author: d.author || { displayName: 'TORN RING' },
-            sourceName: d.sourceName || 'TMDB',
+            sourceName: d.sourceName || (pathType === 'game' ? 'RAWG' : 'TMDB'),
           };
           setMedia(normalized);
           setError(null);
@@ -109,6 +112,13 @@ export default function MediaDetailPage() {
               .then((r) => r.json())
               .then((j) => setRelatedNews(Array.isArray(j?.items) ? j.items : []))
               .catch(() => {});
+
+            if (pathType === 'game') {
+              fetch(`/api/v1/deals?search=${encodeURIComponent(normalized.title)}&pageSize=4`)
+                .then((r) => r.json())
+                .then((j) => setDeals(Array.isArray(j?.data) ? j.data : []))
+                .catch(() => {});
+            }
           }
         }
       } catch (err: any) {
@@ -501,6 +511,39 @@ export default function MediaDetailPage() {
                     <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '4px' }}>{n.sourceName || 'News'}</div>
                     <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.35 }}>{n.title}</div>
                   </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* PC Store Deals (CheapShark for games) */}
+          {deals.length > 0 && (
+            <section style={{ marginBottom: 'var(--space-8)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: 'var(--space-4)' }}>
+                Best Current PC Store Deals
+              </h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+                {deals.map((deal: any, idx: number) => (
+                  <a
+                    key={deal.id || idx}
+                    href={deal.dealUrl || `https://www.cheapshark.com/redirect?dealID=${deal.dealID}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ textDecoration: 'none', padding: '14px', borderRadius: '10px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{deal.title}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        Was ${deal.normalPrice}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ fontSize: '15px', fontWeight: 900, color: '#22c55e' }}>${deal.salePrice}</div>
+                      {Number(deal.savings) > 0 && (
+                        <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-primary)' }}>-{Math.round(Number(deal.savings))}%</div>
+                      )}
+                    </div>
+                  </a>
                 ))}
               </div>
             </section>

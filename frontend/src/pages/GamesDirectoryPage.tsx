@@ -9,17 +9,6 @@ import { LoadingSpinner, ErrorState } from '@/components';
 const PLATFORMS = ['PC', 'PlayStation 5', 'Xbox Series X|S', 'Nintendo Switch', 'PlayStation 4', 'Xbox One'];
 const GENRES = ['Action', 'Adventure', 'RPG', 'Shooter', 'Strategy', 'Sports', 'Racing', 'Indie'];
 
-function deterministicLocalImage(slugOrTitle: string | undefined, catalog: string[]): string {
-  if (!catalog.length) return 'igdb_01.jpg';
-  const input = (slugOrTitle || 'default');
-  let hash = 0;
-  for (let i = 0; i < input.length; i++) {
-    hash = ((hash << 5) - hash + input.charCodeAt(i)) | 0;
-  }
-  const idx = Math.abs(hash) % catalog.length;
-  return catalog[idx];
-}
-
 interface GamesDirectoryPageProps {
   searchParams?: { [key: string]: string | string[] | undefined };
 }
@@ -227,16 +216,13 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     loading="lazy"
                     onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = `/igdb-images/${deterministicLocalImage(game.title || '', [])}`;
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
                     }}
                   />
                 ) : (
-                  <img
-                    src={`/igdb-images/${deterministicLocalImage(game.title || '', [])}`}
-                    alt={game.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    loading="lazy"
-                  />
+                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', textAlign: 'center', background: 'linear-gradient(135deg, #1a1a24, #0d0d14)', color: 'var(--text-muted)', fontSize: '13px', fontWeight: 700 }}>
+                    {game.title}
+                  </div>
                 )}
               </div>
               <div style={{ padding: 'var(--space-3)', flex: 1, display: 'flex', flexDirection: 'column' }}>
