@@ -1940,6 +1940,189 @@ app.get('/api/v1/gaming/pulse', async (req, res) => {
   }
 });
 
+let animePulseCache: { data: any; expiresAt: number } | null = null;
+
+app.get('/api/v1/anime/pulse', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (!forceRefresh && animePulseCache && Date.now() < animePulseCache.expiresAt) {
+      return res.json(animePulseCache.data);
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const dayLaterSec = nowSec + 86400;
+
+    const anilistQuery = `
+      query ($now: Int, $dayLater: Int) {
+        airing: Page(page: 1, perPage: 8) {
+          airingSchedules(airingAt_greater: $now, airingAt_lesser: $dayLater, sort: TIME) {
+            episode
+            airingAt
+            media {
+              id
+              title { english romaji }
+              coverImage { large }
+              bannerImage
+              averageScore
+              genres
+              description(asHtml: false)
+              studios(isMain: true) { nodes { name } }
+              trailer { id site }
+            }
+          }
+        }
+        trending: Page(page: 1, perPage: 8) {
+          media(type: ANIME, sort: TRENDING_DESC) {
+            id
+            title { english romaji }
+            coverImage { large }
+            bannerImage
+            averageScore
+            genres
+            description(asHtml: false)
+            studios(isMain: true) { nodes { name } }
+            trailer { id site }
+          }
+        }
+        upcoming: Page(page: 1, perPage: 10) {
+          media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC) {
+            id
+            title { english romaji }
+            coverImage { large }
+            bannerImage
+            averageScore
+            genres
+            description(asHtml: false)
+            startDate { year month }
+            studios(isMain: true) { nodes { name } }
+            trailer { id site }
+          }
+        }
+        movies: Page(page: 1, perPage: 10) {
+          media(type: ANIME, format: MOVIE, sort: TRENDING_DESC) {
+            id
+            title { english romaji }
+            coverImage { large }
+            bannerImage
+            averageScore
+            genres
+            description(asHtml: false)
+            startDate { year }
+            studios(isMain: true) { nodes { name } }
+            trailer { id site }
+          }
+        }
+        manga: Page(page: 1, perPage: 10) {
+          media(type: MANGA, sort: TRENDING_DESC) {
+            id
+            title { english romaji }
+            coverImage { large }
+            bannerImage
+            averageScore
+            chapters
+            genres
+            description(asHtml: false)
+          }
+        }
+      }
+    `;
+
+    const toSlug = (t: string) =>
+      t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    const mapMedia = (m: any) => {
+      const title = m?.title?.english || m?.title?.romaji || 'Untitled';
+      return {
+        id: `anilist-${m.id}`,
+        anilistId: m.id,
+        slug: toSlug(title),
+        title,
+        posterUrl: m?.coverImage?.large || null,
+        bannerUrl: m?.bannerImage || m?.coverImage?.large || null,
+        score: m?.averageScore ?? null,
+        genres: Array.isArray(m?.genres) ? m.genres.slice(0, 4) : [],
+        description: m?.description || '',
+        studio: m?.studios?.nodes?.[0]?.name || 'Anime Studio',
+        trailerId: m?.trailer?.site === 'youtube' ? m.trailer.id : null,
+        chapters: m?.chapters ?? null,
+        releaseDate: m?.startDate?.year ? String(m.startDate.year) : '',
+      };
+    };
+
+    const [aniRes, redditRes] = await Promise.allSettled([
+      fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        signal: AbortSignal.timeout(7000),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query: anilistQuery, variables: { now: nowSec, dayLater: dayLaterSec } }),
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch('https://www.reddit.com/r/anime/hot.json?limit=8', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const aniData = aniRes.status === 'fulfilled' ? aniRes.value?.data : null;
+
+    const airingToday = (aniData?.airing?.airingSchedules || [])
+      .filter((s: any) => s?.media)
+      .map((s: any) => ({
+        ...mapMedia(s.media),
+        episode: s.episode,
+        airingAt: s.airingAt,
+      }));
+
+    const trending = (aniData?.trending?.media || []).map(mapMedia);
+    const upcoming = (aniData?.upcoming?.media || []).map(mapMedia);
+    const movies = (aniData?.movies?.media || []).map(mapMedia);
+    const manga = (aniData?.manga?.media || []).map(mapMedia);
+
+    const trailers = [...airingToday, ...trending, ...upcoming]
+      .filter((m: any) => m.trailerId)
+      .filter((m: any, idx: number, arr: any[]) => arr.findIndex((x) => x.trailerId === m.trailerId) === idx)
+      .slice(0, 4)
+      .map((m: any) => ({
+        videoId: m.trailerId,
+        title: `${m.title} — Official Trailer`,
+        studio: m.studio,
+        posterImageUrl: `https://i.ytimg.com/vi/${m.trailerId}/hqdefault.jpg`,
+      }));
+
+    const redditChildren =
+      redditRes.status === 'fulfilled' && redditRes.value?.data?.children
+        ? redditRes.value.data.children
+        : [];
+    const reddit = redditChildren
+      .map((c: any) => c.data)
+      .filter((p: any) => p && !p.stickied && p.title)
+      .slice(0, 6)
+      .map((p: any) => ({
+        id: p.id,
+        title: p.title,
+        ups: p.ups || 0,
+        comments: p.num_comments || 0,
+        subreddit: p.subreddit_name_prefixed || 'r/anime',
+        url: `https://www.reddit.com${p.permalink}`,
+      }));
+
+    const payload = {
+      airingToday,
+      trending,
+      upcoming,
+      movies,
+      manga,
+      trailers,
+      reddit,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    animePulseCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
 app.get('/api/v1/admin/source-health', async (_req, res) => {
   try {
     res.json(getSourceHealth());
