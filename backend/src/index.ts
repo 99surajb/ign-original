@@ -2123,6 +2123,73 @@ app.get('/api/v1/anime/pulse', async (req, res) => {
   }
 });
 
+let esportsPulseCache: { data: any; expiresAt: number } | null = null;
+
+app.get('/api/v1/esports/pulse', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (!forceRefresh && esportsPulseCache && Date.now() < esportsPulseCache.expiresAt) {
+      return res.json(esportsPulseCache.data);
+    }
+
+    const [openDotaRes, redditRes] = await Promise.allSettled([
+      fetch('https://api.opendota.com/api/proMatches', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+      fetch('https://www.reddit.com/r/GlobalOffensive/hot.json?limit=8', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const openDota = (openDotaRes.status === 'fulfilled' && Array.isArray(openDotaRes.value)
+      ? openDotaRes.value
+      : []
+    )
+      .slice(0, 6)
+      .map((m: any) => ({
+        matchId: m.match_id,
+        radiantName: m.radiant_name || 'Radiant',
+        direName: m.dire_name || 'Dire',
+        radiantScore: m.radiant_score ?? 0,
+        direScore: m.dire_score ?? 0,
+        radiantWin: Boolean(m.radiant_win),
+        durationMin: Math.round((m.duration || 0) / 60),
+        leagueName: m.league_name || 'Dota 2 Pro Circuit',
+        url: `https://www.opendota.com/matches/${m.match_id}`,
+      }));
+
+    const redditChildren =
+      redditRes.status === 'fulfilled' && redditRes.value?.data?.children
+        ? redditRes.value.data.children
+        : [];
+    const reddit = redditChildren
+      .map((c: any) => c.data)
+      .filter((p: any) => p && !p.stickied && p.title)
+      .slice(0, 6)
+      .map((p: any) => ({
+        id: p.id,
+        title: p.title,
+        ups: p.ups || 0,
+        comments: p.num_comments || 0,
+        subreddit: p.subreddit_name_prefixed || 'r/GlobalOffensive',
+        url: `https://www.reddit.com${p.permalink}`,
+      }));
+
+    const payload = {
+      openDota,
+      reddit,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    esportsPulseCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
 app.get('/api/v1/admin/source-health', async (_req, res) => {
   try {
     res.json(getSourceHealth());
