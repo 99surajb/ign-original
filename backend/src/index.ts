@@ -2190,6 +2190,87 @@ app.get('/api/v1/esports/pulse', async (req, res) => {
   }
 });
 
+let sportsPulseCache: { data: any; expiresAt: number } | null = null;
+
+app.get('/api/v1/sports/pulse', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (!forceRefresh && sportsPulseCache && Date.now() < sportsPulseCache.expiresAt) {
+      return res.json(sportsPulseCache.data);
+    }
+
+    const [eplRes, nbaRes, f1Res] = await Promise.allSettled([
+      fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch('https://api.jolpi.ca/ergast/f1/current/driverstandings.json', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const parseEspnEvent = (ev: any) => {
+      const comp = ev?.competitions?.[0];
+      const home = comp?.competitors?.find((c: any) => c.homeAway === 'home') || comp?.competitors?.[0];
+      const away = comp?.competitors?.find((c: any) => c.homeAway === 'away') || comp?.competitors?.[1];
+      return {
+        id: ev?.id,
+        name: ev?.shortName || ev?.name || 'Matchup',
+        status: ev?.status?.type?.shortDetail || ev?.status?.type?.description || 'Scheduled',
+        state: ev?.status?.type?.state || 'pre',
+        homeTeam: home?.team?.shortDisplayName || home?.team?.displayName || 'Home',
+        homeScore: home?.score ?? '0',
+        homeLogo: home?.team?.logo || null,
+        awayTeam: away?.team?.shortDisplayName || away?.team?.displayName || 'Away',
+        awayScore: away?.score ?? '0',
+        awayLogo: away?.team?.logo || null,
+        venue: comp?.venue?.fullName || '',
+      };
+    };
+
+    const eplEvents =
+      eplRes.status === 'fulfilled' && Array.isArray(eplRes.value?.events)
+        ? eplRes.value.events.slice(0, 4).map(parseEspnEvent)
+        : [];
+
+    const nbaEvents =
+      nbaRes.status === 'fulfilled' && Array.isArray(nbaRes.value?.events)
+        ? nbaRes.value.events.slice(0, 4).map(parseEspnEvent)
+        : [];
+
+    const f1Raw =
+      f1Res.status === 'fulfilled'
+        ? f1Res.value?.MRData?.StandingsTable?.StandingsLists?.[0]?.DriverStandings
+        : null;
+    const f1Standings = Array.isArray(f1Raw)
+      ? f1Raw.slice(0, 4).map((d: any) => ({
+          position: d.position,
+          driverName: `${d.Driver?.givenName?.[0] || ''}. ${d.Driver?.familyName || ''}`.trim(),
+          constructor: d.Constructors?.[0]?.name || 'F1 Team',
+          points: d.points || '0',
+          wins: d.wins || '0',
+        }))
+      : [];
+
+    const payload = {
+      epl: eplEvents,
+      nba: nbaEvents,
+      f1Standings,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    sportsPulseCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
 app.get('/api/v1/admin/source-health', async (_req, res) => {
   try {
     res.json(getSourceHealth());
