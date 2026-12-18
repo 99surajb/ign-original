@@ -18,7 +18,16 @@ const STORES = [
   { name: 'CheapShark Deals', url: 'https://www.cheapshark.com' },
 ];
 
-type StoreTab = 'all' | 'deals' | 'giveaways' | 'f2p';
+type StoreTab = 'all' | 'deals' | 'giveaways' | 'f2p' | 'steam' | 'steamspy';
+
+const STORE_TABS: { id: StoreTab; label: string; loadLabel: string }[] = [
+  { id: 'all', label: 'All Catalog & Deals', loadLabel: 'Load More Games' },
+  { id: 'deals', label: 'PC Deals (CheapShark)', loadLabel: 'Load More PC Deals' },
+  { id: 'giveaways', label: 'Free Giveaways (GamerPower)', loadLabel: 'Load More Giveaways' },
+  { id: 'f2p', label: 'Free-to-Play (FreeToGame)', loadLabel: 'Load More Free-to-Play' },
+  { id: 'steam', label: 'Steam Top Sellers', loadLabel: 'Load More Steam Games' },
+  { id: 'steamspy', label: 'Most Played (SteamSpy)', loadLabel: 'Load More Top Played' },
+];
 
 const FALLBACK_STORE_IMG =
   'https://cdn.akamai.steamstatic.com/steam/apps/1245620/header.jpg';
@@ -34,6 +43,13 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
     deals: [],
     freeToPlay: [],
   });
+  const [storeItems, setStoreItems] = useState<any[]>([]);
+  const [storePage, setStorePage] = useState(1);
+  const [storeHasMore, setStoreHasMore] = useState(false);
+  const [storeLoading, setStoreLoading] = useState(false);
+  const [storeLoadingMore, setStoreLoadingMore] = useState(false);
+  const [dealSort, setDealSort] = useState<'Savings' | 'Metacritic' | 'Price' | 'Recent'>('Savings');
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +80,40 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
     }
   };
 
+  const loadStorefrontTab = async (
+    targetTab: StoreTab,
+    targetPage: number,
+    append: boolean,
+    forceRefresh = false,
+  ) => {
+    if (targetTab === 'all') return;
+    if (append) setStoreLoadingMore(true);
+    else setStoreLoading(true);
+    try {
+      const params = new URLSearchParams({
+        tab: targetTab,
+        page: String(targetPage),
+        limit: '24',
+        sort: dealSort,
+      });
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (genreFilter !== 'all') params.set('genre', genreFilter.toLowerCase());
+      if (forceRefresh) params.set('refresh', '1');
+
+      const res = await fetch(`/api/v1/games/storefront?${params.toString()}`).then((r) => r.json());
+      const list = Array.isArray(res?.items) ? res.items : [];
+      setStoreItems((prev) => (append ? [...prev, ...list] : list));
+      setStorePage(targetPage);
+      setStoreHasMore(Boolean(res?.hasMore));
+    } catch {
+      if (!append) setStoreItems([]);
+      setStoreHasMore(false);
+    } finally {
+      setStoreLoading(false);
+      setStoreLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
     void loadPulse(false);
     return () => {
@@ -87,7 +137,7 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
         if (mounted) {
           setGames(res.data || []);
           setPage(1);
-          setHasMore(Boolean(res.meta?.hasMore));
+          setHasMore(Boolean(res.meta?.hasMore ?? (res.data || []).length >= 20));
           setError(null);
         }
       } catch (err: any) {
@@ -104,18 +154,31 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
     };
   }, [q, searchQuery]);
 
+  useEffect(() => {
+    if (storeTab !== 'all') {
+      void loadStorefrontTab(storeTab, 1, false, false);
+    }
+  }, [storeTab, searchQuery, genreFilter, dealSort]);
+
   const handleRefreshAll = async () => {
     if (refreshing) return;
     setRefreshing(true);
     try {
       const initialQ = q || searchQuery;
-      const [gRes] = await Promise.all([
-        api.getGames({ search: initialQ || undefined, page: 1, limit: 24 }),
-        loadPulse(true),
-      ]);
-      setGames(gRes.data || []);
-      setPage(1);
-      setHasMore(Boolean(gRes.meta?.hasMore));
+      const tasks: Promise<any>[] = [loadPulse(true)];
+      if (storeTab === 'all') {
+        const nextSeedPage = page === 1 ? 2 : 1;
+        tasks.push(
+          api.getGames({ search: initialQ || undefined, page: nextSeedPage, limit: 24 }).then((gRes) => {
+            setGames(gRes.data || []);
+            setPage(nextSeedPage);
+            setHasMore(Boolean(gRes.meta?.hasMore ?? (gRes.data || []).length >= 20));
+          }),
+        );
+      } else {
+        tasks.push(loadStorefrontTab(storeTab, 1, false, true));
+      }
+      await Promise.all(tasks);
     } finally {
       setRefreshing(false);
     }
@@ -134,9 +197,12 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
       });
       const newGames = res.data || [];
       if (newGames.length > 0) {
-        setGames((prev) => [...prev, ...newGames]);
+        setGames((prev) => {
+          const seen = new Set(prev.map((x) => x.slug));
+          return [...prev, ...newGames.filter((x) => !seen.has(x.slug))];
+        });
         setPage(nextPage);
-        setHasMore(Boolean(res.meta?.hasMore));
+        setHasMore(Boolean(res.meta?.hasMore ?? newGames.length >= 20));
       } else {
         setHasMore(false);
       }
@@ -170,17 +236,14 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
   const topF2P = pulse.freeToPlay[0] || null;
   const topCatalog = games[0] || null;
 
-  const dealShowcase = useMemo(() => {
-    if (storeTab === 'giveaways') return pulse.giveaways.map((g) => ({ kind: 'giveaway', ...g }));
-    if (storeTab === 'deals') return pulse.deals.map((d) => ({ kind: 'deal', ...d }));
-    if (storeTab === 'f2p') return pulse.freeToPlay.map((f) => ({ kind: 'f2p', ...f }));
+  const previewDeals = useMemo(() => {
     const combined: any[] = [];
     if (pulse.giveaways[0]) combined.push({ kind: 'giveaway', ...pulse.giveaways[0] });
     if (pulse.deals[0]) combined.push({ kind: 'deal', ...pulse.deals[0] });
     if (pulse.deals[1]) combined.push({ kind: 'deal', ...pulse.deals[1] });
     if (pulse.freeToPlay[0]) combined.push({ kind: 'f2p', ...pulse.freeToPlay[0] });
     return combined.slice(0, 4);
-  }, [storeTab, pulse]);
+  }, [pulse]);
 
   const briefingPoints = useMemo(() => {
     const pts: string[] = [];
@@ -200,7 +263,7 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
       );
     }
     if (pts.length === 0) {
-      pts.push('Syncing live GamerPower giveaways, CheapShark Steam deals, and FreeToGame catalog...');
+      pts.push('Syncing live GamerPower giveaways, CheapShark Steam deals, Steam Top Sellers, and FreeToGame...');
     }
     return pts;
   }, [topGiveaway, topDeal, topF2P, topCatalog]);
@@ -241,6 +304,8 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
     );
   }
 
+  const activeTabMeta = STORE_TABS.find((t) => t.id === storeTab) || STORE_TABS[0];
+
   return (
     <AppShell>
       <section className="games-directory" style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-5) var(--space-4)', marginBottom: 'var(--space-10)' }}>
@@ -255,12 +320,12 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
           }}
         >
           {/* Card 1: Free Giveaway */}
-          <a
-            href={topGiveaway?.url || 'https://www.gamerpower.com'}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => setStoreTab('giveaways')}
             style={{
-              textDecoration: 'none',
+              textAlign: 'left',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -279,21 +344,21 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
                 {topGiveaway ? topGiveaway.title : 'Active Free Games'}
               </div>
               <div style={{ fontSize: '11px', color: '#86efac', fontWeight: 700, marginTop: '2px' }}>
-                {topGiveaway ? `FREE (${topGiveaway.worth}) • ${topGiveaway.platforms}` : 'GamerPower Live'}
+                {topGiveaway ? `FREE (${topGiveaway.worth}) • View All →` : 'GamerPower Live'}
               </div>
             </div>
             {topGiveaway?.thumbnail && (
               <img src={topGiveaway.thumbnail} alt={topGiveaway.title} style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} />
             )}
-          </a>
+          </button>
 
           {/* Card 2: Top Steam Deal */}
-          <a
-            href={topDeal?.url || 'https://www.cheapshark.com'}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => setStoreTab('deals')}
             style={{
-              textDecoration: 'none',
+              textAlign: 'left',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -312,21 +377,21 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
                 {topDeal ? topDeal.title : 'Steam Discounts'}
               </div>
               <div style={{ fontSize: '11px', color: '#fda4af', fontWeight: 700, marginTop: '2px' }}>
-                {topDeal ? `-${topDeal.savings}% • $${topDeal.salePrice} (was $${topDeal.normalPrice})` : 'CheapShark Live'}
+                {topDeal ? `-${topDeal.savings}% • $${topDeal.salePrice} • All Deals →` : 'CheapShark Live'}
               </div>
             </div>
             {topDeal?.thumb && (
               <img src={topDeal.thumb} alt={topDeal.title} style={{ width: '56px', height: '42px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} />
             )}
-          </a>
+          </button>
 
           {/* Card 3: Top Free-to-Play */}
-          <a
-            href={topF2P?.url || 'https://www.freetogame.com'}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => setStoreTab('f2p')}
             style={{
-              textDecoration: 'none',
+              textAlign: 'left',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -339,25 +404,27 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
           >
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '10px', fontWeight: 900, color: '#60a5fa', letterSpacing: '0.06em', marginBottom: '4px' }}>
-                🆓 FREE-TO-PLAY
+                🆓 FREE-TO-PLAY (400+)
               </div>
               <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {topF2P ? topF2P.title : 'Trending F2P Games'}
               </div>
               <div style={{ fontSize: '11px', color: '#93c5fd', fontWeight: 700, marginTop: '2px' }}>
-                {topF2P ? `${topF2P.genre} • ${topF2P.platform}` : 'FreeToGame Live'}
+                {topF2P ? `${topF2P.genre} • Browse All →` : 'FreeToGame Live'}
               </div>
             </div>
             {topF2P?.thumbnail && (
               <img src={topF2P.thumbnail} alt={topF2P.title} style={{ width: '56px', height: '42px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} />
             )}
-          </a>
+          </button>
 
-          {/* Card 4: Storefront Top Rated */}
-          <Link
-            to={topCatalog?.slug ? `/games/${topCatalog.slug}` : '/games'}
+          {/* Card 4: Steam Top Sellers */}
+          <button
+            type="button"
+            onClick={() => setStoreTab('steam')}
             style={{
-              textDecoration: 'none',
+              textAlign: 'left',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -370,26 +437,26 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
           >
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '10px', fontWeight: 900, color: '#c084fc', letterSpacing: '0.06em', marginBottom: '4px' }}>
-                🏆 STOREFRONT PICK
+                🔥 STEAM &amp; STEAMSPY
               </div>
               <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {topCatalog ? topCatalog.title : 'Featured Catalog'}
+                {topCatalog ? topCatalog.title : 'Steam Top Sellers'}
               </div>
               <div style={{ fontSize: '11px', color: '#d8b4fe', fontWeight: 700, marginTop: '2px' }}>
-                {topCatalog?.rating ? `★ ${topCatalog.rating.toFixed(1)} • Explore Game →` : 'Browse Directory'}
+                Top Sellers &amp; Live Charts →
               </div>
             </div>
-          </Link>
+          </button>
         </div>
 
-        {/* 2. Header + Refresh Feed + View Toggle + Store Launchers */}
+        {/* 2. Header + Refresh Feed + View Toggle */}
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px', marginBottom: 'var(--space-4)' }}>
           <div>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
               TORN RING GAMES STOREFRONT
             </h1>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
-              Compare Steam, Epic, Xbox, PlayStation &amp; GOG prices, live giveaways, F2P &amp; catalog
+              Infinite key-free gaming hub: CheapShark deals, GamerPower giveaways, FreeToGame 400+, Steam &amp; RAWG catalog
             </p>
           </div>
 
@@ -496,16 +563,11 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
 
         {/* 4. Mode Tabs */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: 'var(--space-5)' }}>
-          {[
-            { id: 'all', label: 'All Catalog & Deals' },
-            { id: 'deals', label: 'PC Deals (CheapShark)' },
-            { id: 'giveaways', label: 'Free Giveaways (GamerPower)' },
-            { id: 'f2p', label: 'Free-to-Play (FreeToGame)' },
-          ].map((t) => (
+          {STORE_TABS.map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setStoreTab(t.id as StoreTab)}
+              onClick={() => setStoreTab(t.id)}
               style={{
                 padding: '6px 14px',
                 borderRadius: '999px',
@@ -522,21 +584,109 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
           ))}
         </div>
 
-        {/* 5. Live PC Deals & Free Giveaways Showcase */}
-        {dealShowcase.length > 0 && (
+        {/* 5. Search + Platform/Genre/Sort Controls */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', marginBottom: 'var(--space-5)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+            <input
+              type="text"
+              placeholder={`Search ${activeTabMeta.label.toLowerCase()}…`}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{
+                flex: 1,
+                padding: 'var(--space-3) var(--space-4)',
+                fontSize: 'var(--text-base)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-lg)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <Button variant="secondary" size="sm" onClick={() => setSearchQuery('')}>
+              Clear
+            </Button>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'center' }}>
+            {storeTab === 'all' && (
+              <>
+                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  Platform
+                </label>
+                <select
+                  value={platformFilter}
+                  onChange={(e) => setPlatformFilter(e.target.value)}
+                  style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--text-sm)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)' }}
+                >
+                  <option value="all">All Platforms</option>
+                  {PLATFORMS.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {(storeTab === 'all' || storeTab === 'f2p' || storeTab === 'giveaways') && (
+              <>
+                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  Genre / Platform
+                </label>
+                <select
+                  value={genreFilter}
+                  onChange={(e) => setGenreFilter(e.target.value)}
+                  style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--text-sm)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)' }}
+                >
+                  <option value="all">All Genres</option>
+                  {GENRES.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {storeTab === 'deals' && (
+              <>
+                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  Sort Deals By
+                </label>
+                <select
+                  value={dealSort}
+                  onChange={(e) => setDealSort(e.target.value as any)}
+                  style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--text-sm)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)' }}
+                >
+                  <option value="Savings">Biggest Discount (%)</option>
+                  <option value="Metacritic">Metacritic Score</option>
+                  <option value="Price">Lowest Price ($)</option>
+                  <option value="Recent">Most Recent</option>
+                </select>
+              </>
+            )}
+
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginLeft: 'auto' }}>
+              {storeTab === 'all' ? `${filteredGames.length} games loaded` : `${storeItems.length} items loaded`}
+            </span>
+          </div>
+        </div>
+
+        {/* 6A. Preview Deals Row when on All Catalog */}
+        {storeTab === 'all' && previewDeals.length > 0 && (
           <section style={{ marginBottom: 'var(--space-8)' }}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>
-              🔥 Live PC Deals, Giveaways &amp; Free-to-Play
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+                🔥 Live PC Deals, Giveaways &amp; Free-to-Play
+              </h2>
+              <button
+                type="button"
+                onClick={() => setStoreTab('deals')}
+                style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Explore All Deals →
+              </button>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '14px' }}>
-              {dealShowcase.map((item: any, idx: number) => {
+              {previewDeals.map((item: any, idx: number) => {
                 const img = item.thumbnail || item.thumb || FALLBACK_STORE_IMG;
-                const badge =
-                  item.kind === 'giveaway'
-                    ? 'FREE'
-                    : item.kind === 'deal'
-                      ? `-${item.savings}%`
-                      : 'F2P';
+                const badge = item.kind === 'giveaway' ? 'FREE' : item.kind === 'deal' ? `-${item.savings}%` : 'F2P';
                 const badgeBg = item.kind === 'giveaway' ? '#10b981' : item.kind === 'deal' ? '#e11d48' : '#3b82f6';
                 const subtitle =
                   item.kind === 'giveaway'
@@ -551,15 +701,7 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{
-                      textDecoration: 'none',
-                      background: 'var(--bg-surface)',
-                      border: '1px solid var(--border-primary)',
-                      borderRadius: '12px',
-                      overflow: 'hidden',
-                      display: 'flex',
-                      flexDirection: 'column',
-                    }}
+                    style={{ textDecoration: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                   >
                     <div style={{ position: 'relative', aspectRatio: '16/9', background: '#111' }}>
                       <img src={img} alt={item.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -582,64 +724,146 @@ export default function GamesDirectoryPage({ searchParams }: GamesDirectoryPageP
           </section>
         )}
 
-        {/* 6. Search + Platform + Genre Filters */}
-        {storeTab === 'all' && (
-          <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', marginBottom: 'var(--space-5)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-                <input
-                  type="text"
-                  placeholder="Search games…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: 'var(--space-3) var(--space-4)',
-                    fontSize: 'var(--text-base)',
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-primary)',
-                    borderRadius: 'var(--radius-lg)',
-                    color: 'var(--text-primary)',
-                  }}
-                />
-                <Button variant="secondary" size="sm" onClick={() => setSearchQuery('')}>
-                  Clear
-                </Button>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'center' }}>
-                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  Platform
-                </label>
-                <select
-                  value={platformFilter}
-                  onChange={(e) => setPlatformFilter(e.target.value)}
-                  style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--text-sm)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)' }}
-                >
-                  <option value="all">All Platforms</option>
-                  {PLATFORMS.map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
-                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginLeft: 'var(--space-2)' }}>
-                  Genre
-                </label>
-                <select
-                  value={genreFilter}
-                  onChange={(e) => setGenreFilter(e.target.value)}
-                  style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--text-sm)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)' }}
-                >
-                  <option value="all">All Genres</option>
-                  {GENRES.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginLeft: 'auto' }}>
-                  {filteredGames.length} games found
-                </span>
-              </div>
+        {/* 6B. Paginated Storefront Tabs (Deals / Giveaways / F2P / Steam / SteamSpy) */}
+        {storeTab !== 'all' ? (
+          storeLoading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-12)' }}>
+              <LoadingSpinner size="lg" label={`Loading ${activeTabMeta.label}...`} />
             </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    viewMode === 'compact' ? '1fr' : 'repeat(auto-fill, minmax(240px, 1fr))',
+                  gap: viewMode === 'compact' ? '8px' : '16px',
+                }}
+              >
+                {storeItems.map((item: any, idx: number) =>
+                  viewMode === 'compact' ? (
+                    <a
+                      key={`${item.kind}-${item.id}-${idx}`}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        textDecoration: 'none',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '12px',
+                        padding: '10px 14px',
+                        borderRadius: '10px',
+                        background: 'var(--bg-surface)',
+                        border: '1px solid var(--border-primary)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'var(--color-primary)', color: '#fff', fontSize: '10px', fontWeight: 900, flexShrink: 0 }}>
+                          {item.badge}
+                        </span>
+                        <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.title}
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>
+                        {item.subtitle} ↗
+                      </span>
+                    </a>
+                  ) : (
+                    <a
+                      key={`${item.kind}-${item.id}-${idx}`}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        textDecoration: 'none',
+                        background: 'var(--bg-surface)',
+                        border: '1px solid var(--border-primary)',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        flexDirection: 'column',
+                      }}
+                    >
+                      <div style={{ position: 'relative', aspectRatio: '16/9', background: '#111' }}>
+                        <img
+                          src={item.thumbnail || FALLBACK_STORE_IMG}
+                          alt={item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            const t = e.currentTarget;
+                            if (t.src !== FALLBACK_STORE_IMG) t.src = FALLBACK_STORE_IMG;
+                          }}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <span
+                          style={{
+                            position: 'absolute',
+                            top: '8px',
+                            left: '8px',
+                            background: item.kind === 'giveaway' ? '#10b981' : item.kind === 'f2p' ? '#3b82f6' : '#e11d48',
+                            color: '#fff',
+                            fontSize: '10px',
+                            fontWeight: 900,
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                          }}
+                        >
+                          {item.badge}
+                        </span>
+                      </div>
+                      <div style={{ padding: '12px' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginBottom: '4px' }}>
+                          {item.title}
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          {item.subtitle}
+                        </div>
+                      </div>
+                    </a>
+                  ),
+                )}
+                {storeItems.length === 0 && (
+                  <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 'var(--space-8)', color: 'var(--text-muted)' }}>
+                    No matching items found in {activeTabMeta.label}.
+                  </div>
+                )}
+              </div>
 
-            {/* 7. Game Catalog Grid / Compact */}
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', marginTop: 'var(--space-8)' }}>
+                {storeHasMore && (
+                  <Button
+                    onClick={() => void loadStorefrontTab(storeTab, storePage + 1, true, false)}
+                    disabled={storeLoadingMore}
+                    style={{ width: 'auto' }}
+                  >
+                    {storeLoadingMore ? 'Loading more…' : activeTabMeta.loadLabel}
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshAll()}
+                  disabled={refreshing}
+                  style={{ padding: '10px 20px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {refreshing ? '↻ Refreshing...' : '↻ Refresh Feed'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                  style={{ padding: '10px 20px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Back to Top ↑
+                </button>
+              </div>
+            </>
+          )
+        ) : (
+          /* 7. Infinite Game Catalog Grid / Compact */
+          <>
             <div
               style={{
                 display: 'grid',

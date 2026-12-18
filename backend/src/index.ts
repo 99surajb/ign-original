@@ -2810,7 +2810,7 @@ app.get('/api/v1/games', async (req, res) => {
       );
     }
 
-    const paginated = filtered.slice(offset, offset + limitNum);
+    const paginated = filtered.slice(0, limitNum);
 
     res.json({
       data: paginated.map((g: any) => ({
@@ -2826,7 +2826,7 @@ app.get('/api/v1/games', async (req, res) => {
         genres: g.genres || [],
         platforms: g.platforms || [],
       })),
-      meta: { page: pageNum, limit: limitNum, total: filtered.length, totalPages: Math.ceil(filtered.length / limitNum), hasMore: offset + limitNum < filtered.length },
+      meta: { page: pageNum, limit: limitNum, total: filtered.length, totalPages: filtered.length >= limitNum ? pageNum + 1 : pageNum, hasMore: filtered.length >= limitNum },
     });
   } catch (err: any) {
     // Final fallback to scraped games only (never depends on PostgreSQL)
@@ -2858,6 +2858,211 @@ app.get('/api/v1/games', async (req, res) => {
       })),
       meta: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum), hasMore: offset + limitNum < total },
     });
+  }
+});
+
+const storefrontCache = new Map<string, { items: any[]; total: number; expiresAt: number }>();
+
+app.get('/api/v1/games/storefront', async (req, res) => {
+  try {
+    const tab = String(req.query.tab || 'deals').toLowerCase();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(48, Math.max(6, parseInt(String(req.query.limit || '24'), 10) || 24));
+    const search = String(req.query.search || '').trim();
+    const genre = String(req.query.genre || 'all').trim().toLowerCase();
+    const sort = String(req.query.sort || 'Savings').trim();
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+    // 1. CheapShark Paginated Deals (thousands of PC deals across 35+ stores, 0 API keys)
+    if (tab === 'deals') {
+      const cacheKey = `deals:${page}:${limit}:${sort}:${search.toLowerCase()}`;
+      const cached = !forceRefresh ? storefrontCache.get(cacheKey) : null;
+      if (cached && Date.now() < cached.expiresAt) {
+        return res.json({ items: cached.items, page, limit, total: cached.total, hasMore: cached.items.length >= limit });
+      }
+      const titleParam = search ? `&title=${encodeURIComponent(search)}` : '';
+      const url = `https://www.cheapshark.com/api/1.0/deals?pageNumber=${page - 1}&pageSize=${limit}&sortBy=${encodeURIComponent(sort)}${titleParam}`;
+      const raw = await fetch(url, {
+        signal: AbortSignal.timeout(7000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : []));
+      const list = Array.isArray(raw) ? raw : [];
+      const items = list.map((d: any) => ({
+        kind: 'deal',
+        id: d.dealID,
+        title: d.title,
+        salePrice: d.salePrice,
+        normalPrice: d.normalPrice,
+        savings: Math.round(Number(d.savings) || 0),
+        metacriticScore: Number(d.metacriticScore) || null,
+        steamRatingText: d.steamRatingText || null,
+        thumbnail: d.steamAppID
+          ? `https://cdn.akamai.steamstatic.com/steam/apps/${d.steamAppID}/header.jpg`
+          : d.thumb,
+        url: `https://www.cheapshark.com/redirect?dealID=${d.dealID}`,
+        badge: `-${Math.round(Number(d.savings) || 0)}%`,
+        subtitle: `PC Deal • $${d.salePrice} (was $${d.normalPrice})`,
+      }));
+      storefrontCache.set(cacheKey, { items, total: items.length, expiresAt: Date.now() + 15 * 60 * 1000 });
+      return res.json({ items, page, limit, total: items.length, hasMore: items.length >= limit });
+    }
+
+    // 2. GamerPower Full Giveaways Catalog (50-100+ active giveaways, 0 API keys)
+    if (tab === 'giveaways') {
+      const cacheKey = 'giveaways:all';
+      let cached = !forceRefresh ? storefrontCache.get(cacheKey) : null;
+      if (!cached || Date.now() >= cached.expiresAt) {
+        const raw = await fetch('https://www.gamerpower.com/api/giveaways', {
+          signal: AbortSignal.timeout(7000),
+          headers: { 'User-Agent': 'TornRing/1.0' },
+        }).then((r) => (r.ok ? r.json() : []));
+        const mapped = (Array.isArray(raw) ? raw : []).map((g: any) => ({
+          kind: 'giveaway',
+          id: g.id,
+          title: g.title,
+          worth: g.worth && g.worth !== 'N/A' ? g.worth : 'FREE',
+          platforms: g.platforms || 'PC',
+          type: g.type || 'Game',
+          thumbnail: g.thumbnail || g.image,
+          url: g.open_giveaway_url || g.gamerpower_url,
+          badge: 'FREE',
+          subtitle: `${g.platforms || 'PC'} • Worth ${g.worth && g.worth !== 'N/A' ? g.worth : 'FREE'}`,
+        }));
+        cached = { items: mapped, total: mapped.length, expiresAt: Date.now() + 15 * 60 * 1000 };
+        storefrontCache.set(cacheKey, cached);
+      }
+      let filtered = cached.items;
+      if (search) {
+        const s = search.toLowerCase();
+        filtered = filtered.filter((i: any) => i.title.toLowerCase().includes(s) || i.platforms.toLowerCase().includes(s));
+      }
+      if (genre !== 'all') {
+        filtered = filtered.filter((i: any) => i.platforms.toLowerCase().includes(genre) || i.type.toLowerCase().includes(genre));
+      }
+      const offset = (page - 1) * limit;
+      const items = filtered.slice(offset, offset + limit);
+      return res.json({ items, page, limit, total: filtered.length, hasMore: offset + limit < filtered.length });
+    }
+
+    // 3. FreeToGame Full 400+ Free-to-Play Directory (0 API keys)
+    if (tab === 'f2p') {
+      const cacheKey = 'f2p:all';
+      let cached = !forceRefresh ? storefrontCache.get(cacheKey) : null;
+      if (!cached || Date.now() >= cached.expiresAt) {
+        const raw = await fetch('https://www.freetogame.com/api/games?sort-by=popularity', {
+          signal: AbortSignal.timeout(7000),
+          headers: { 'User-Agent': 'TornRing/1.0' },
+        }).then((r) => (r.ok ? r.json() : []));
+        const mapped = (Array.isArray(raw) ? raw : []).map((f: any) => ({
+          kind: 'f2p',
+          id: f.id,
+          title: f.title,
+          genre: f.genre || 'F2P',
+          platform: f.platform || 'PC',
+          thumbnail: f.thumbnail,
+          url: f.game_url,
+          badge: 'F2P',
+          subtitle: `${f.genre || 'F2P'} • ${f.platform || 'PC'}`,
+        }));
+        cached = { items: mapped, total: mapped.length, expiresAt: Date.now() + 30 * 60 * 1000 };
+        storefrontCache.set(cacheKey, cached);
+      }
+      let filtered = cached.items;
+      if (search) {
+        const s = search.toLowerCase();
+        filtered = filtered.filter((i: any) => i.title.toLowerCase().includes(s) || i.genre.toLowerCase().includes(s));
+      }
+      if (genre !== 'all') {
+        filtered = filtered.filter((i: any) => i.genre.toLowerCase().includes(genre));
+      }
+      const offset = (page - 1) * limit;
+      const items = filtered.slice(offset, offset + limit);
+      return res.json({ items, page, limit, total: filtered.length, hasMore: offset + limit < filtered.length });
+    }
+
+    // 4. Steam Storefront Top Sellers, New & Trending, Specials (0 API keys)
+    if (tab === 'steam') {
+      const cacheKey = 'steam:featured';
+      let cached = !forceRefresh ? storefrontCache.get(cacheKey) : null;
+      if (!cached || Date.now() >= cached.expiresAt) {
+        const data = await fetch('https://store.steampowered.com/api/featuredcategories/', {
+          signal: AbortSignal.timeout(7000),
+          headers: { 'User-Agent': 'TornRing/1.0' },
+        }).then((r) => (r.ok ? r.json() : null));
+        const buckets = [
+          ...(data?.top_sellers?.items || []).map((x: any) => ({ ...x, bucket: 'Top Seller' })),
+          ...(data?.specials?.items || []).map((x: any) => ({ ...x, bucket: 'Steam Special' })),
+          ...(data?.new_releases?.items || []).map((x: any) => ({ ...x, bucket: 'New Release' })),
+          ...(data?.coming_soon?.items || []).map((x: any) => ({ ...x, bucket: 'Coming Soon' })),
+        ];
+        const seen = new Set<number>();
+        const mapped = buckets
+          .filter((b: any) => {
+            if (!b?.id || seen.has(b.id)) return false;
+            seen.add(b.id);
+            return true;
+          })
+          .map((b: any) => {
+            const finalUsd = typeof b.final_price === 'number' ? `$${(b.final_price / 100).toFixed(2)}` : 'Free / TBA';
+            return {
+              kind: 'steam',
+              id: b.id,
+              title: b.name,
+              thumbnail: b.header_image || b.large_capsule_image || `https://cdn.akamai.steamstatic.com/steam/apps/${b.id}/header.jpg`,
+              url: `https://store.steampowered.com/app/${b.id}`,
+              badge: b.discount_percent > 0 ? `-${b.discount_percent}%` : b.bucket,
+              subtitle: `${b.bucket} • ${b.final_price === 0 ? 'Free to Play' : finalUsd}`,
+            };
+          });
+        cached = { items: mapped, total: mapped.length, expiresAt: Date.now() + 15 * 60 * 1000 };
+        storefrontCache.set(cacheKey, cached);
+      }
+      let filtered = cached.items;
+      if (search) {
+        const s = search.toLowerCase();
+        filtered = filtered.filter((i: any) => i.title.toLowerCase().includes(s));
+      }
+      const offset = (page - 1) * limit;
+      const items = filtered.slice(offset, offset + limit);
+      return res.json({ items, page, limit, total: filtered.length, hasMore: offset + limit < filtered.length });
+    }
+
+    // 5. SteamSpy Top 100 Most Played in Last 2 Weeks (0 API keys)
+    if (tab === 'steamspy') {
+      const cacheKey = 'steamspy:top100';
+      let cached = !forceRefresh ? storefrontCache.get(cacheKey) : null;
+      if (!cached || Date.now() >= cached.expiresAt) {
+        const data = await fetch('https://steamspy.com/api.php?request=top100in2weeks', {
+          signal: AbortSignal.timeout(7000),
+          headers: { 'User-Agent': 'TornRing/1.0' },
+        }).then((r) => (r.ok ? r.json() : null));
+        const mapped = data && typeof data === 'object'
+          ? Object.values(data).map((g: any) => ({
+              kind: 'steamspy',
+              id: g.appid,
+              title: g.name,
+              thumbnail: `https://cdn.akamai.steamstatic.com/steam/apps/${g.appid}/header.jpg`,
+              url: `https://store.steampowered.com/app/${g.appid}`,
+              badge: g.ccu ? `${Number(g.ccu).toLocaleString()} LIVE` : 'TOP 100',
+              subtitle: `Owners: ${g.owners || 'Popular'} • ${g.price && Number(g.price) > 0 ? `$${(Number(g.price) / 100).toFixed(2)}` : 'Free'}`,
+            }))
+          : [];
+        cached = { items: mapped, total: mapped.length, expiresAt: Date.now() + 30 * 60 * 1000 };
+        storefrontCache.set(cacheKey, cached);
+      }
+      let filtered = cached.items;
+      if (search) {
+        const s = search.toLowerCase();
+        filtered = filtered.filter((i: any) => i.title.toLowerCase().includes(s));
+      }
+      const offset = (page - 1) * limit;
+      const items = filtered.slice(offset, offset + limit);
+      return res.json({ items, page, limit, total: filtered.length, hasMore: offset + limit < filtered.length });
+    }
+
+    return res.json({ items: [], page, limit, total: 0, hasMore: false });
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
   }
 });
 
