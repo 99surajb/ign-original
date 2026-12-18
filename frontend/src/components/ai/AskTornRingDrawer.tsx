@@ -108,6 +108,7 @@ export function AskTornRingDrawer() {
           }
         }}
         aria-label="Open Ask TORN RING AI Assistant"
+        className="ask-torn-ring-fab"
         style={{
           position: 'fixed',
           bottom: '20px',
@@ -128,7 +129,7 @@ export function AskTornRingDrawer() {
         }}
       >
         <span>✦</span>
-        <span>Ask TORN RING</span>
+        <span className="ask-torn-ring-label">Ask TORN RING</span>
       </button>
 
       {open && (

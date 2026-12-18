@@ -1075,10 +1075,10 @@ export default function HomePage({ sidebarOpen, onToggle }: { sidebarOpen?: bool
         {/* 9. Latest News + Sticky Right Rail (.tr-latest-split) */}
         {filteredLatestNews.length > 0 && (
           <section className="tr-latest-split">
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-6)' }}>
-                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase' }}>Latest News</h2>
-                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-6)' }}>
+                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 'var(--font-weight-extrabold)', color: 'var(--text-primary)', letterSpacing: '-0.02em', textTransform: 'uppercase', margin: 0 }}>Latest News</h2>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
                   {['All', 'Gaming', 'Reviews', 'Movies', 'Tech'].map((filter) => (
                     <button
                       key={filter}

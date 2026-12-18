@@ -56,8 +56,8 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
         borderBottom: '1px solid var(--border-primary)',
       }}
     >
-      <div className="header-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--space-4) var(--space-8)', gap: 'var(--space-2)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0, flexShrink: 0 }}>
+      <div className="header-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--space-4) var(--space-8)', gap: 'var(--space-2)', width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
+        <div className="header-left" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0, flexShrink: 1 }}>
           <IconButton
             icon={menuSvg}
             label={window.innerWidth < 1100 ? (isMobileOpen ? 'Close menu' : 'Open menu') : (sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar')}
@@ -77,7 +77,7 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
 
         <PrimaryNavigation />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
+        <div className="header-right-actions" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
           <Button
             variant="ghost"
             size="sm"
