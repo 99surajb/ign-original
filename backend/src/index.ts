@@ -2358,6 +2358,86 @@ app.get('/api/v1/tech/pulse', async (req, res) => {
   }
 });
 
+let reviewsPulseCache: { data: any; expiresAt: number } | null = null;
+
+app.get('/api/v1/reviews/pulse', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (!forceRefresh && reviewsPulseCache && Date.now() < reviewsPulseCache.expiresAt) {
+      return res.json(reviewsPulseCache.data);
+    }
+
+    const [csRes, jikanRes, devRes] = await Promise.allSettled([
+      fetch('https://www.cheapshark.com/api/1.0/deals?metacritic=85&pageSize=6&sortBy=Metacritic', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+      fetch('https://api.jikan.moe/v4/top/anime?limit=4', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch('https://dev.to/api/articles?tag=review&per_page=4', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+    ]);
+
+    const criticGames = (csRes.status === 'fulfilled' && Array.isArray(csRes.value) ? csRes.value : [])
+      .slice(0, 6)
+      .map((d: any) => ({
+        id: d.dealID,
+        title: d.title,
+        metacriticScore: Number(d.metacriticScore) || 85,
+        steamRatingPercent: Number(d.steamRatingPercent) || 88,
+        imageUrl: d.steamAppID
+          ? `https://cdn.akamai.steamstatic.com/steam/apps/${d.steamAppID}/header.jpg`
+          : d.thumb,
+        salePrice: d.salePrice,
+        url: `https://www.cheapshark.com/redirect?dealID=${d.dealID}`,
+      }));
+
+    const topAnime = (
+      jikanRes.status === 'fulfilled' && Array.isArray(jikanRes.value?.data)
+        ? jikanRes.value.data
+        : []
+    )
+      .slice(0, 4)
+      .map((a: any) => ({
+        malId: a.mal_id,
+        title: a.title_english || a.title,
+        slug: String(a.title_english || a.title || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, ''),
+        score: a.score ? Math.round(Number(a.score) * 10) : 88,
+        imageUrl: a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || null,
+      }));
+
+    const hardwareReviews = (devRes.status === 'fulfilled' && Array.isArray(devRes.value) ? devRes.value : [])
+      .slice(0, 4)
+      .map((a: any) => ({
+        id: a.id,
+        title: a.title,
+        imageUrl: a.cover_image || a.social_image || null,
+        author: a.user?.name || 'Dev.to Critic',
+        reactions: a.public_reactions_count || 0,
+        url: a.url,
+      }));
+
+    const payload = {
+      criticGames,
+      topAnime,
+      hardwareReviews,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    reviewsPulseCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
 app.get('/api/v1/admin/source-health', async (_req, res) => {
   try {
     res.json(getSourceHealth());
