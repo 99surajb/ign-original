@@ -2271,6 +2271,93 @@ app.get('/api/v1/sports/pulse', async (req, res) => {
   }
 });
 
+let techPulseCache: { data: any; expiresAt: number } | null = null;
+
+app.get('/api/v1/tech/pulse', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (!forceRefresh && techPulseCache && Date.now() < techPulseCache.expiresAt) {
+      return res.json(techPulseCache.data);
+    }
+
+    const [hfRes, ghRes, spaceRes] = await Promise.allSettled([
+      fetch('https://huggingface.co/api/daily_papers', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0' },
+      }).then((r) => (r.ok ? r.json() : [])),
+      fetch(
+        'https://api.github.com/search/repositories?q=topic:artificial-intelligence+stars:>1000&sort=updated&order=desc&per_page=4',
+        {
+          signal: AbortSignal.timeout(6000),
+          headers: {
+            'User-Agent': 'TornRing/1.0',
+            Accept: 'application/vnd.github+json',
+          },
+        },
+      ).then((r) => (r.ok ? r.json() : null)),
+      fetch('https://lldev.thespacedevs.com/2.3.0/launch/upcoming/?limit=4', {
+        signal: AbortSignal.timeout(6000),
+        headers: { 'User-Agent': 'TornRing/1.0', Accept: 'application/json' },
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const papers = (hfRes.status === 'fulfilled' && Array.isArray(hfRes.value) ? hfRes.value : [])
+      .slice(0, 4)
+      .map((p: any) => {
+        const paper = p.paper || p;
+        return {
+          id: paper.id || p.title,
+          title: paper.title || p.title || 'AI Research Paper',
+          upvotes: paper.upvotes ?? p.numComments ?? 0,
+          summary: paper.summary || '',
+          thumbnail: p.thumbnail || null,
+          url: paper.id ? `https://huggingface.co/papers/${paper.id}` : 'https://huggingface.co/papers',
+        };
+      });
+
+    const repos = (
+      ghRes.status === 'fulfilled' && Array.isArray(ghRes.value?.items) ? ghRes.value.items : []
+    )
+      .slice(0, 4)
+      .map((r: any) => ({
+        id: r.id,
+        fullName: r.full_name,
+        description: r.description || '',
+        stars: r.stargazers_count || 0,
+        language: r.language || 'AI',
+        url: r.html_url,
+      }));
+
+    const launches = (
+      spaceRes.status === 'fulfilled' && Array.isArray(spaceRes.value?.results)
+        ? spaceRes.value.results
+        : []
+    )
+      .slice(0, 4)
+      .map((l: any) => ({
+        id: l.id,
+        name: l.name || 'Orbital Launch',
+        status: l.status?.abbrev || l.status?.name || 'Scheduled',
+        net: l.net || '',
+        provider: l.launch_service_provider?.name || 'Space Agency',
+        image: l.image?.image_url || null,
+        url: l.url || 'https://thespacedevs.com',
+      }));
+
+    const payload = {
+      papers,
+      repos,
+      launches,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    techPulseCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000 };
+    return res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: 'internal_error', message: err.message, code: 500 });
+  }
+});
+
 app.get('/api/v1/admin/source-health', async (_req, res) => {
   try {
     res.json(getSourceHealth());
