@@ -531,21 +531,13 @@ export default function GamingPage() {
 
         {/* 5. 65/35 Asymmetric Hero + Official Game Trailers */}
         {(leadStory || trailers.length > 0) && (
-          <section
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '18px',
-              marginBottom: 'var(--space-8)',
-              alignItems: 'stretch',
-            }}
-          >
-            {/* Lead Story (2/3 weight on wide screens via grid span) */}
+          <section className="tr-hero-split">
+            {/* Lead Story (2/3 weight on wide screens via .tr-hero-split) */}
             {leadStory && (
               <Link
                 to={`/articles/${leadStory.slug}`}
+                className="tr-hero-lead"
                 style={{
-                  gridColumn: trailers.length > 0 ? 'span 2' : 'span 1',
                   textDecoration: 'none',
                   position: 'relative',
                   borderRadius: '14px',

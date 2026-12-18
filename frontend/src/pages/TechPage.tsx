@@ -475,20 +475,12 @@ export default function TechPage() {
 
         {/* 5. 65/35 Balanced Hero + Hacker News Top Discussions Split */}
         {(heroStory || hackerNews.length > 0) && (
-          <section
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '18px',
-              marginBottom: 'var(--space-8)',
-              alignItems: 'stretch',
-            }}
-          >
+          <section className="tr-hero-split">
             {heroStory && (
               <Link
                 to={`/articles/${heroStory.slug}`}
+                className="tr-hero-lead"
                 style={{
-                  gridColumn: hackerNews.length > 0 ? 'span 2' : 'span 1',
                   textDecoration: 'none',
                   position: 'relative',
                   borderRadius: '14px',

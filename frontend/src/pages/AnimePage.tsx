@@ -588,19 +588,11 @@ export default function AnimePage() {
 
         {/* 5. 65/35 Asymmetric Featured Airing Hero + Official Anime Trailers */}
         {(hero || pulse.trailers.length > 0) && (
-          <section
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '18px',
-              marginBottom: 'var(--space-8)',
-              alignItems: 'stretch',
-            }}
-          >
+          <section className="tr-hero-split">
             {hero && (
               <div
+                className="tr-hero-lead"
                 style={{
-                  gridColumn: pulse.trailers.length > 0 ? 'span 2' : 'span 1',
                   position: 'relative',
                   borderRadius: '14px',
                   overflow: 'hidden',

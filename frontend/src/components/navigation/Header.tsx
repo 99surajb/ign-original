@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
 import { PrimaryNavigation } from './PrimaryNavigation';
 import { MobileNavigation } from './MobileNavigation';
@@ -25,6 +25,7 @@ interface HeaderProps {
 export function Header({ sidebarOpen, onToggle }: HeaderProps) {
   const { user, logout, isAdminOrEditor } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = React.useState(false);
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const isLoggedIn = !!user;
@@ -131,7 +132,98 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
           )}
         </div>
       </div>
+
+      {/* Compact Mobile Quick-Nav Strip (< 1100px) */}
+      <nav className="tr-mobile-quicknav" aria-label="Quick Mobile Navigation">
+        {[
+          { label: 'Home', to: '/' },
+          { label: 'Discover', to: '/discover' },
+          { label: 'Gaming', to: '/gaming' },
+          { label: 'Anime', to: '/anime' },
+          { label: 'Esports', to: '/esports' },
+          { label: 'Sports', to: '/sports' },
+          { label: 'Tech', to: '/tech' },
+          { label: 'Reviews', to: '/reviews' },
+          { label: 'Videos', to: '/videos' },
+          { label: 'Games', to: '/games' },
+        ].map((item) => {
+          const active = location.pathname === item.to;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              style={{
+                padding: '4px 10px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                fontWeight: active ? 800 : 600,
+                color: active ? '#fff' : 'var(--text-secondary)',
+                background: active ? 'var(--color-primary)' : 'rgba(255,255,255,0.05)',
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
     </header>
+
+      {/* Sticky Mobile Bottom Thumb Bar (< 768px) */}
+      <nav className="tr-mobile-bottom-nav" aria-label="Mobile Bottom Navigation">
+        {[
+          { label: 'Home', icon: '🏠', to: '/' },
+          { label: 'Discover', icon: '🔥', to: '/discover' },
+          { label: 'Gaming', icon: '🎮', to: '/gaming' },
+          { label: 'Videos', icon: '▶', to: '/videos' },
+        ].map((item) => {
+          const active = location.pathname === item.to;
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '2px',
+                textDecoration: 'none',
+                color: active ? 'var(--color-primary)' : 'var(--text-secondary)',
+                fontSize: '10px',
+                fontWeight: active ? 800 : 600,
+                padding: '4px 0',
+              }}
+            >
+              <span style={{ fontSize: '15px', lineHeight: 1 }}>{item.icon}</span>
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setIsMobileOpen(true)}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '2px',
+            background: 'none',
+            border: 'none',
+            color: isMobileOpen ? 'var(--color-primary)' : 'var(--text-secondary)',
+            fontSize: '10px',
+            fontWeight: 600,
+            padding: '4px 0',
+            cursor: 'pointer',
+          }}
+        >
+          <span style={{ fontSize: '15px', lineHeight: 1 }}>☰</span>
+          <span>Menu</span>
+        </button>
+      </nav>
 
       {isMobileOpen && <MobileNavigation isOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />}
       {isSearchOpen && (

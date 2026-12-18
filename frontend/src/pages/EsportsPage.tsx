@@ -530,19 +530,11 @@ export default function EsportsPage() {
 
         {/* 5. 65/35 Featured Live Match Arena + Esports Highlights & VODs */}
         {(featuredMatch || videos.length > 0) && (
-          <section
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '18px',
-              marginBottom: 'var(--space-8)',
-              alignItems: 'stretch',
-            }}
-          >
+          <section className="tr-hero-split">
             {featuredMatch && (
               <div
+                className="tr-hero-lead"
                 style={{
-                  gridColumn: videos.length > 0 ? 'span 2' : 'span 1',
                   borderRadius: '14px',
                   border: '1px solid rgba(225, 29, 72, 0.35)',
                   background: 'radial-gradient(circle at top, rgba(225,29,72,0.16), rgba(13,16,24,0.98) 70%)',

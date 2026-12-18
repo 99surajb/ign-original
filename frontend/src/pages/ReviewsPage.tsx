@@ -516,23 +516,15 @@ export default function ReviewsPage() {
 
         {/* 5. 65/35 Featured Review Spotlight + Critic YouTube Reviews */}
         {(featuredGame || criticVideos.length > 0) && tab === 'all' && (
-          <section
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '18px',
-              marginBottom: 'var(--space-8)',
-              alignItems: 'stretch',
-            }}
-          >
+          <section className="tr-hero-split">
             {featuredGame && (() => {
               const fgScore = getGameScore(featuredGame) || 95;
               const fgTier = getTier(fgScore);
               const fgImg = getGameImage(featuredGame) || FALLBACK_REVIEW_IMG;
               return (
               <div
+                className="tr-hero-lead"
                 style={{
-                  gridColumn: criticVideos.length > 0 ? 'span 2' : 'span 1',
                   position: 'relative',
                   borderRadius: '14px',
                   overflow: 'hidden',
