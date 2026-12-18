@@ -45,6 +45,7 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
   };
 
   return (
+    <>
     <header
       className="header"
       style={{
@@ -130,6 +131,7 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
           )}
         </div>
       </div>
+    </header>
 
       {isMobileOpen && <MobileNavigation isOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />}
       {isSearchOpen && (
@@ -142,7 +144,7 @@ export function Header({ sidebarOpen, onToggle }: HeaderProps) {
           }}
         />
       )}
-    </header>
+    </>
   );
 }
 
