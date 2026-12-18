@@ -144,8 +144,8 @@ try {
       category: a.category || 'Gaming',
       imageUrl: proxyImageUrl(a.imageUrl, decodeHTMLEntities(a.title || 'Untitled'), 'wide'),
       publishedAt: a.publishedAt || new Date().toISOString(),
-      author: 'IGN India Staff',
-      sourceName: 'IGN India',
+      author: 'TORN RING Editorial',
+      sourceName: 'TORN RING AI',
       sourceUrl: a.url || null,
       type: a.type || 'article',
       hasFullBody: bodyText.trim().length > 100,
@@ -176,8 +176,8 @@ try {
       imageUrl: g.localImage ? g.localImage.replace('./images/', '/igdb-images/') : undefined,
       coverImageUrl: g.localImage ? g.localImage.replace('./images/', '/igdb-images/') : undefined,
       publishedAt: null,
-      author: 'IGN India Staff',
-      sourceName: 'IGN India',
+      author: 'TORN RING Editorial',
+      sourceName: 'TORN RING AI',
       sourceUrl: g.url || null,
       type: 'game',
       rating: undefined,
@@ -231,7 +231,7 @@ async function fetchIGNRSS(): Promise<RSSItem[]> {
     return rssCache.items;
   }
   try {
-    const res = await fetch('https://in.ign.com/feed.xml', { headers: { Accept: 'application/xml, text/xml, */*' } });
+    const res = await fetch('https://www.polygon.com/rss/index.xml', { headers: { Accept: 'application/xml, text/xml, */*' } });
     const text = await res.text();
     const items: RSSItem[] = [];
     const itemMatches = text.match(/<item[\s\S]*?<\/item>/gi) || [];
@@ -1321,8 +1321,8 @@ app.get('/api/v1/categories/:slug', async (_req, res) => {
       category: a.category,
       imageUrl: a.imageUrl,
       publishedAt: a.publishedAt,
-      author: a.author || 'IGN India Staff',
-      sourceName: a.sourceName || 'IGN India',
+      author: a.author || 'TORN RING Editorial',
+      sourceName: a.sourceName || 'TORN RING AI',
       sourceUrl: a.sourceUrl,
       type: a.type || 'article',
       score: a.score,
@@ -1503,8 +1503,8 @@ app.get('/api/v1/content', async (req, res) => {
       category: a.category,
       imageUrl: a.imageUrl,
       publishedAt: a.publishedAt,
-      author: a.author || 'IGN India Staff',
-      sourceName: a.sourceName || 'IGN India',
+      author: a.author || 'TORN RING Editorial',
+      sourceName: a.sourceName || 'TORN RING AI',
       sourceUrl: a.sourceUrl,
       type: a.type || 'article',
       score: a.score,
@@ -2599,9 +2599,9 @@ async function handleContentDetail(req: express.Request, res: express.Response) 
           body,
           imageUrl: ensureImageUrl(scraped),
           publishedAt: scraped.publishedAt || new Date().toISOString(),
-          author: 'IGN India Staff',
+          author: 'TORN RING Editorial',
           category: scraped.category || 'Gaming',
-          sourceName: 'IGN India',
+          sourceName: 'TORN RING AI',
           sourceUrl: scraped.url || null,
           aiGenerated,
           relatedArticles,
@@ -3286,9 +3286,9 @@ app.get('/api/v1/games/:slug', async (req, res) => {
             imageUrl: coverUrl ? proxyImageUrl(coverUrl, g.name, 'cover') : undefined,
             backdropImageUrl: backdropUrl ? proxyImageUrl(backdropUrl, g.name, 'wide') : undefined,
             publishedAt: g.first_release_date ? new Date(g.first_release_date * 1000).toISOString() : null,
-            author: 'IGN India Staff',
+            author: 'TORN RING Editorial',
             category: 'Gaming',
-            sourceName: 'IGN India',
+            sourceName: 'TORN RING AI',
             sourceUrl: null,
             score: g.aggregated_rating ?? g.total_rating ?? undefined,
             coverImageUrl: coverUrl ? proxyImageUrl(coverUrl, g.name, 'cover') : undefined,
@@ -3326,9 +3326,9 @@ app.get('/api/v1/games/:slug', async (req, res) => {
           imageUrl: scraped.imageUrl || scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
           backdropImageUrl: scraped.backdropImageUrl || scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
           publishedAt: scraped.publishedAt || null,
-          author: 'IGN India Staff',
+          author: 'TORN RING Editorial',
           category: scraped.category || 'Gaming',
-          sourceName: 'IGN India',
+          sourceName: 'TORN RING AI',
           sourceUrl: scraped.url || null,
           score: scraped.rating ?? undefined,
           coverImageUrl: scraped.coverImageUrl || deterministicLocalImage(scraped.slug || scraped.title, IGDB_LOCAL_IMAGES),
@@ -3831,8 +3831,8 @@ app.get('/api/v1/homepage', async (req, res) => {
             coverImageUrl: rssImageUrl,
             thumbnail: rssImageUrl,
             publishedAt: item.pubDate || new Date().toISOString(),
-            author: 'IGN India Staff',
-            sourceName: 'IGN India',
+            author: 'TORN RING Editorial',
+            sourceName: 'TORN RING AI',
             sourceUrl: item.link || null,
             type: 'article',
             score: undefined,
@@ -4030,6 +4030,68 @@ app.get('/api/v1/admin/pipeline-status', async (_req, res) => {
   }
 });
 
+app.get('/api/v1/admin/overview', async (_req, res) => {
+  try {
+    const status = getPipelineStatus();
+    const allArticles = await sqliteDb.select().from(sqliteArticles);
+    const aiArticles = allArticles.filter((a: any) => a.aiGenerated === 1 || String(a.slug || '').startsWith('ai-rewrite-'));
+    const sorted = [...allArticles].sort((a: any, b: any) => {
+      const ta = new Date(a.publishedAt || 0).getTime();
+      const tb = new Date(b.publishedAt || 0).getTime();
+      return tb - ta;
+    });
+
+    status.totalDbArticles = allArticles.length;
+    res.json({
+      pipeline: {
+        ...status,
+        aiArticlesCount: aiArticles.length,
+      },
+      recentArticles: sorted.slice(0, 12).map((a: any) => ({
+        id: a.id,
+        slug: a.slug,
+        title: a.title,
+        category: a.category,
+        source: a.source,
+        aiGenerated: Boolean(a.aiGenerated),
+        publishedAt: a.publishedAt,
+      })),
+      sourceHealth: getSourceHealth(),
+      caches: {
+        gamingPulse: Boolean(gamingPulseCache),
+        animePulse: Boolean(animePulseCache),
+        esportsPulse: Boolean(esportsPulseCache),
+        sportsPulse: Boolean(sportsPulseCache),
+        techPulse: Boolean(techPulseCache),
+        reviewsPulse: Boolean(reviewsPulseCache),
+        storefrontEntries: storefrontCache.size,
+      },
+      server: {
+        uptimeSec: Math.round(process.uptime()),
+        memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
+        nodeVersion: process.version,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'overview_failed', message: err.message, code: 500 });
+  }
+});
+
+app.post('/api/v1/admin/clear-caches', async (_req, res) => {
+  try {
+    gamingPulseCache = null;
+    animePulseCache = null;
+    esportsPulseCache = null;
+    sportsPulseCache = null;
+    techPulseCache = null;
+    reviewsPulseCache = null;
+    storefrontCache.clear();
+    res.json({ ok: true, clearedAt: new Date().toISOString() });
+  } catch (err: any) {
+    res.status(500).json({ error: 'clear_failed', message: err.message, code: 500 });
+  }
+});
+
 // ============================================================
 // ARTICLE DETAIL — Check SQLite first, then PostgreSQL
 // ============================================================
@@ -4144,7 +4206,7 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
     // RSS fallback: fetch live RSS feed and look for matching slug
     try {
       const { fetchFeed } = await import('./lib/rss');
-      const rssItems = await fetchFeed({ name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' });
+      const rssItems = await fetchFeed({ name: 'TORN RING AI', url: 'https://www.polygon.com/rss/index.xml', category: 'gaming' });
       const rssItem = rssItems.find((item: any) => {
         const itemSlug = item.link
           ? item.link.split('/').filter(Boolean).pop()
@@ -4196,13 +4258,13 @@ app.get('/api/v1/articles/:slug', async (req, res) => {
             slug,
             title: rssItem.title,
             category: rssItem.category || 'Gaming',
-            author: { displayName: 'IGN India Staff' },
+            author: { displayName: 'TORN RING Editorial' },
             publishedAt: rssItem.pubDate || new Date().toISOString(),
             imageUrl: rssItem.imageUrl || deterministicIgnImage(slug),
             excerpt: rssItem.description || '',
             content: body,
             score: null,
-            sourceName: 'IGN India',
+            sourceName: 'TORN RING AI',
             sourceUrl: rssItem.link,
             aiGenerated,
             tags: [(rssItem.category || 'Gaming').toLowerCase()],

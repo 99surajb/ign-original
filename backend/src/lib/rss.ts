@@ -28,10 +28,10 @@ export interface RSSFeedSource {
 }
 
 export const RSS_FEEDS: RSSFeedSource[] = [
-  { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
-  { name: 'IGN', url: 'https://feeds.feedburner.com/ign/all', category: 'gaming' },
-  { name: 'IGN Games', url: 'https://feeds.feedburner.com/ign/games-all', category: 'gaming' },
-  { name: 'IGN Reviews', url: 'https://feeds.feedburner.com/ign/reviews', category: 'gaming' },
+  { name: 'Polygon Gaming', url: 'https://www.polygon.com/rss/index.xml', category: 'gaming' },
+  { name: 'PC Gamer', url: 'https://www.pcgamer.com/rss/', category: 'gaming' },
+  { name: 'Spaceflight News', url: 'https://www.nasaspaceflight.com/feed/', category: 'tech' },
+  { name: 'Anime News Network', url: 'https://www.animenewsnetwork.com/all/rss.xml', category: 'anime' },
 ];
 
 function decodeHTMLEntities(text: string): string {

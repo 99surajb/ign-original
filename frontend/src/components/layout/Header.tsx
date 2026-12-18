@@ -56,7 +56,7 @@ export default function Header({ sidebarOpen, onToggle }: HeaderProps) {
           ≡
         </button>
         <Link to="/" className="logo" style={{ display: 'flex', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap' }}>
-          IGN<span className="logo-accent">India</span> Original
+          TORN <span className="logo-accent">RING</span>
         </Link>
         <nav className="nav" style={{ flex: 1 }}>
           {NAV_LINKS.map((item) => (

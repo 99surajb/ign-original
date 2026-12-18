@@ -1,226 +1,315 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Button, LoadingSpinner, EmptyState } from '@/components';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AppShell } from '@/components/layout/AppShell';
+import { Button, LoadingSpinner } from '@/components';
 import { useAuth } from '@/context/AuthContext';
 
 export default function AdminDashboardPage() {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [stats, setStats] = useState({ content: 0, categories: 0, users: 0 });
+  const [notice, setNotice] = useState('');
+  const [overview, setOverview] = useState<any>(null);
   const [watchdog, setWatchdog] = useState<any>(null);
+  const [runningIngest, setRunningIngest] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
   const [runningWatchdog, setRunningWatchdog] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  const loadOverview = async () => {
+    try {
+      setError('');
+      const [ovRes, wdRes] = await Promise.all([
+        fetch('/api/v1/admin/overview').then((r) => r.json()),
+        fetch('/api/v1/watchdog/status').then((r) => r.json()).catch(() => null),
+      ]);
+      setOverview(ovRes);
+      if (wdRes?.data) setWatchdog(wdRes.data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load admin overview');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadOverview();
+    const timer = setInterval(() => {
+      void loadOverview();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  useEffect(() => {
-    async function loadStats() {
-      try {
-        setLoading(true);
-        const [contentRes, categoriesRes, wdRes] = await Promise.all([
-          fetch('/api/v1/content?limit=1').then((r) => r.json()),
-          fetch('/api/v1/categories').then((r) => r.json()),
-          fetch('/api/v1/watchdog/status').then((r) => r.json()).catch(() => null),
-        ]);
-        setStats({
-          content: contentRes.meta?.total || 0,
-          categories: categoriesRes.data?.length || 0,
-          users: 0,
-        });
-        if (wdRes?.data) setWatchdog(wdRes.data);
-      } catch (err: any) {
-        setError(err.message || 'Failed to load stats');
-      } finally {
-        setLoading(false);
-      }
+  const handleIngestNow = async () => {
+    if (runningIngest) return;
+    setRunningIngest(true);
+    setNotice('');
+    try {
+      const res = await fetch('/api/v1/admin/ingest-now', { method: 'POST' }).then((r) => r.json());
+      setNotice(
+        `AI Editorial cycle complete: ${res?.status?.newArticlesLastRun ?? 0} new articles published (provider: ${res?.status?.providerUsed || 'none'}).`,
+      );
+      await loadOverview();
+    } catch (err: any) {
+      setError(err.message || 'AI ingest failed');
+    } finally {
+      setRunningIngest(false);
     }
-    loadStats();
-  }, []);
+  };
 
-  if (loading && stats.content === 0) {
+  const handleClearCaches = async () => {
+    if (clearingCache) return;
+    setClearingCache(true);
+    setNotice('');
+    try {
+      await fetch('/api/v1/admin/clear-caches', { method: 'POST' });
+      setNotice('All live pulse & storefront caches cleared.');
+      await loadOverview();
+    } catch (err: any) {
+      setError(err.message || 'Cache clear failed');
+    } finally {
+      setClearingCache(false);
+    }
+  };
+
+  const handleRunWatchdog = async () => {
+    if (runningWatchdog) return;
+    setRunningWatchdog(true);
+    try {
+      const res = await fetch('/api/v1/watchdog/run', { method: 'POST' }).then((r) => r.json());
+      if (res?.data) setWatchdog(res.data);
+      setNotice('AI Watchdog audit completed.');
+    } catch {
+      setError('Watchdog check failed.');
+    } finally {
+      setRunningWatchdog(false);
+    }
+  };
+
+  if (loading && !overview) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
-        <LoadingSpinner size="lg" label="Loading dashboard..." />
-      </div>
+      <AppShell>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-16)' }}>
+          <LoadingSpinner size="lg" label="Loading TORN RING Command Center..." />
+        </div>
+      </AppShell>
     );
   }
 
+  const pipeline = overview?.pipeline || {};
+  const server = overview?.server || {};
+  const caches = overview?.caches || {};
+  const recentArticles: any[] = Array.isArray(overview?.recentArticles) ? overview.recentArticles : [];
+  const sourceHealth = overview?.sourceHealth || {};
+
   return (
-    <div className="admin-page" style={{ padding: 'var(--space-8) var(--space-4)' }}>
-      <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-8)' }}>
-          <h1
-            style={{
-              fontSize: 'var(--text-3xl)',
-              fontWeight: 'var(--font-weight-extrabold)',
-              color: 'var(--text-primary)',
-              margin: 0,
-            }}
-          >
-            Admin Dashboard
-          </h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-            <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-              {user?.displayName} ({user?.role})
+    <AppShell>
+      <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6) var(--space-4)' }}>
+        {/* Header */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px', marginBottom: 'var(--space-6)' }}>
+          <div>
+            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
+              TORN RING ADMIN COMMAND CENTER
+            </h1>
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
+              Real-time AI editorial worker monitor, API source health, pulse caches &amp; recent publications
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => void loadOverview()}
+              style={{ padding: '7px 14px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              ↻ Refresh Status
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleIngestNow()}
+              disabled={runningIngest}
+              style={{ padding: '7px 14px', borderRadius: '999px', border: 'none', background: 'var(--color-primary)', color: '#fff', fontSize: '12px', fontWeight: 800, cursor: runningIngest ? 'wait' : 'pointer' }}
+            >
+              {runningIngest ? 'Running AI Cycle...' : '▶ Run AI Publish Cycle'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleClearCaches()}
+              disabled={clearingCache}
+              style={{ padding: '7px 14px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              {clearingCache ? 'Clearing...' : '🧹 Clear Caches'}
+            </button>
+            <Link
+              to="/admin/content"
+              style={{ padding: '7px 14px', borderRadius: '999px', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '12px', fontWeight: 700, textDecoration: 'none' }}
+            >
+              Manage Content →
+            </Link>
+            <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
+              {user?.displayName || 'Admin'}
             </span>
-            <Button variant="secondary" onClick={handleLogout}>
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
               Sign Out
             </Button>
           </div>
         </div>
 
         {error && (
-          <div
-            style={{
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid var(--color-primary)',
-              color: 'var(--color-primary)',
-              padding: 'var(--space-3)',
-              borderRadius: 'var(--radius-lg)',
-              marginBottom: 'var(--space-4)',
-            }}
-          >
+          <div style={{ marginBottom: 'var(--space-4)', padding: '12px 16px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid #ef4444', color: '#fca5a5', fontSize: '13px' }}>
             {error}
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-6)', marginBottom: 'var(--space-8)' }}>
-          <div
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-primary)',
-              borderRadius: 'var(--radius-xl)',
-              padding: 'var(--space-6)',
-            }}
-          >
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase' }}>
-              Content Items
-            </div>
-            <div style={{ fontSize: 'var(--text-4xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginTop: 'var(--space-2)' }}>
-              {stats.content}
-            </div>
+        {notice && (
+          <div style={{ marginBottom: 'var(--space-4)', padding: '12px 16px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid #10b981', color: '#6ee7b7', fontSize: '13px', fontWeight: 600 }}>
+            {notice}
           </div>
-          <div
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-primary)',
-              borderRadius: 'var(--radius-xl)',
-              padding: 'var(--space-6)',
-            }}
-          >
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase' }}>
-              Categories
-            </div>
-            <div style={{ fontSize: 'var(--text-4xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginTop: 'var(--space-2)' }}>
-              {stats.categories}
-            </div>
+        )}
+
+        {/* 1. 4 KPI Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px', marginBottom: 'var(--space-6)' }}>
+          <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Total SQLite Articles</div>
+            <div style={{ fontSize: '28px', fontWeight: 900, color: 'var(--text-primary)', marginTop: '4px' }}>{pipeline.totalDbArticles ?? 0}</div>
+            <div style={{ fontSize: '11px', color: '#34d399', marginTop: '2px' }}>{pipeline.aiArticlesCount ?? 0} AI-authored</div>
           </div>
-          <div
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-primary)',
-              borderRadius: 'var(--radius-xl)',
-              padding: 'var(--space-6)',
-            }}
-          >
-            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-primary)', textTransform: 'uppercase' }}>
-              Users
+
+          <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Active LLM Provider</div>
+            <div style={{ fontSize: '24px', fontWeight: 900, color: '#fb7185', marginTop: '4px', textTransform: 'uppercase' }}>{pipeline.providerUsed || 'Ready'}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>+{pipeline.newArticlesLastRun ?? 0} in last cycle</div>
+          </div>
+
+          <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Backend Uptime &amp; RAM</div>
+            <div style={{ fontSize: '24px', fontWeight: 900, color: '#60a5fa', marginTop: '4px' }}>{Math.floor((server.uptimeSec || 0) / 60)}m</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>{server.memoryMb || 0} MB RSS • {server.nodeVersion || 'Node'}</div>
+          </div>
+
+          <div style={{ padding: '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>AI Watchdog Health</div>
+            <div style={{ fontSize: '24px', fontWeight: 900, color: watchdog?.healthy === false ? '#ef4444' : '#34d399', marginTop: '4px' }}>
+              {watchdog ? (watchdog.healthy ? 'HEALTHY' : 'ISSUES') : 'ACTIVE'}
             </div>
-            <div style={{ fontSize: 'var(--text-4xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', marginTop: 'var(--space-2)' }}>
-              {stats.users}
-            </div>
+            <button type="button" onClick={() => void handleRunWatchdog()} disabled={runningWatchdog} style={{ marginTop: '6px', background: 'none', border: 'none', padding: 0, color: 'var(--color-primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
+              {runningWatchdog ? 'Auditing...' : 'Run Route Audit →'}
+            </button>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-          <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--text-primary)', margin: 0 }}>
-            Quick Actions
-          </h2>
-        </div>
-
-        <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-          <Button
-            variant="primary"
-            onClick={() => navigate('/admin/content')}
-            style={{ padding: 'var(--space-4) var(--space-8)' }}
-          >
-            Manage Content
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigate('/admin/categories')}
-            style={{ padding: 'var(--space-4) var(--space-8)' }}
-          >
-            Manage Categories
-          </Button>
-        </div>
-
-        <EmptyState
-          title="Admin Dashboard"
-          description="Welcome to the TORN RING admin panel. Use the quick actions above to manage content and categories."
-        />
-
-        {/* Autonomous AI Watchdog Panel */}
-        <section style={{ marginTop: 'var(--space-8)', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', padding: 'var(--space-6)' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-            <div>
-              <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
-                🛡 Autonomous AI Watchdog
-              </h2>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                Last Sweep: {watchdog?.lastRunAt ? new Date(watchdog.lastRunAt).toLocaleString() : 'Pending'} • Total Sweeps: {watchdog?.totalSweeps || 0} • Images Repaired: {watchdog?.imagesRepairedTotal || 0}
-              </div>
+        {/* 2. AI Editorial Pipeline & Pulse Caches */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: 'var(--space-6)' }}>
+          <section style={{ padding: '18px', borderRadius: '14px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 12px 0' }}>
+              🤖 AI Editorial Worker Schedule
+            </h2>
+            <div style={{ display: 'grid', gap: '8px', fontSize: '13px', color: 'var(--text-secondary)' }}>
+              <div><strong>Last Run:</strong> {pipeline.lastRunAt ? new Date(pipeline.lastRunAt).toLocaleString() : 'Not yet'}</div>
+              <div><strong>Next Scheduled Run:</strong> {pipeline.nextRunAt ? new Date(pipeline.nextRunAt).toLocaleString() : 'Every 30 min'}</div>
+              <div><strong>Last Error:</strong> {pipeline.lastError || 'None (0 errors)'}</div>
             </div>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={runningWatchdog}
-              onClick={async () => {
-                setRunningWatchdog(true);
-                try {
-                  const r = await fetch('/api/v1/watchdog/run', { method: 'POST' }).then((res) => res.json());
-                  if (r?.data) setWatchdog(r.data);
-                } finally {
-                  setRunningWatchdog(false);
-                }
-              }}
-            >
-              {runningWatchdog ? 'Scanning...' : 'Run Watchdog Sweep'}
-            </Button>
-          </div>
+          </section>
 
-          {Array.isArray(watchdog?.providers) && watchdog.providers.length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px' }}>
-              {watchdog.providers.map((p: any) => (
-                <div
-                  key={p.name}
+          <section style={{ padding: '18px', borderRadius: '14px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 12px 0' }}>
+              📡 Live Pulse Caches &amp; Sources
+            </h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {[
+                { label: 'Gaming Pulse', warm: caches.gamingPulse },
+                { label: 'Anime Pulse', warm: caches.animePulse },
+                { label: 'Esports Pulse', warm: caches.esportsPulse },
+                { label: 'Sports Pulse', warm: caches.sportsPulse },
+                { label: 'Tech Pulse', warm: caches.techPulse },
+                { label: 'Reviews Pulse', warm: caches.reviewsPulse },
+              ].map((c) => (
+                <span
+                  key={c.label}
                   style={{
-                    padding: '10px 12px',
-                    borderRadius: '8px',
-                    border: `1px solid ${p.status === 'OK' ? 'rgba(34,197,94,0.35)' : 'rgba(239,68,68,0.45)'}`,
-                    background: 'var(--bg-tertiary)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    background: c.warm ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.05)',
+                    border: `1px solid ${c.warm ? 'rgba(16,185,129,0.4)' : 'var(--border-primary)'}`,
+                    color: c.warm ? '#34d399' : 'var(--text-muted)',
                   }}
                 >
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>{p.name}</div>
-                    <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{p.latencyMs}ms</div>
+                  {c.label}: {c.warm ? 'WARM' : 'COLD'}
+                </span>
+              ))}
+              <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: 'rgba(59,130,246,0.14)', border: '1px solid rgba(59,130,246,0.35)', color: '#93c5fd' }}>
+                Storefront Cache: {caches.storefrontEntries ?? 0} keys
+              </span>
+            </div>
+            {Array.isArray(sourceHealth?.sources) && sourceHealth.sources.length > 0 && (
+              <div style={{ marginTop: '10px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                Active Discovery Sources: {sourceHealth.sources.map((s: any) => s.name).join(' • ')}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* 3. Recently Published AI Articles */}
+        <section style={{ padding: '18px', borderRadius: '14px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)' }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 14px 0' }}>
+            📰 Recently Published Articles ({recentArticles.length})
+          </h2>
+          {recentArticles.length === 0 ? (
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No articles in SQLite yet. Click "Run AI Publish Cycle" above.</div>
+          ) : (
+            <div style={{ display: 'grid', gap: '8px' }}>
+              {recentArticles.map((a) => (
+                <div
+                  key={a.id || a.slug}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    background: 'rgba(255,255,255,0.02)',
+                    border: '1px solid var(--border-primary)',
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px', flexWrap: 'wrap' }}>
+                      <span style={{ padding: '2px 7px', borderRadius: '6px', fontSize: '10px', fontWeight: 900, background: a.aiGenerated ? 'var(--color-primary)' : 'var(--bg-tertiary)', color: '#fff' }}>
+                        {a.aiGenerated ? 'AI AUTHORED' : 'RSS'}
+                      </span>
+                      <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                        {a.category} • {a.source}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {a.title}
+                    </div>
                   </div>
-                  <span style={{ fontSize: '10px', fontWeight: 800, color: p.status === 'OK' ? '#22c55e' : '#ef4444' }}>
-                    {p.status}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                      {a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : ''}
+                    </span>
+                    <Link
+                      to={`/articles/${a.slug}`}
+                      style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-primary)', textDecoration: 'none' }}
+                    >
+                      View →
+                    </Link>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </section>
       </div>
-    </div>
+    </AppShell>
   );
 }

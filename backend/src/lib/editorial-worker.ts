@@ -270,8 +270,8 @@ async function getUnseenRSSItems(maxCount: number): Promise<Array<{
   publishedAt: string;
 }>> {
   const RSS_FEEDS = [
-    { name: 'IGN India', url: 'https://in.ign.com/feed.xml', category: 'gaming' },
-    { name: 'IGN All', url: 'https://feeds.feedburner.com/ign/all', category: 'gaming' },
+    { name: 'Polygon Gaming', url: 'https://www.polygon.com/rss/index.xml', category: 'gaming' },
+    { name: 'PC Gamer', url: 'https://www.pcgamer.com/rss/', category: 'gaming' },
     { name: 'Variety', url: 'https://variety.com/feed/', category: 'movies' },
     { name: 'Anime News Network', url: 'https://www.animenewsnetwork.com/all/rss.xml', category: 'anime' },
   ];
@@ -464,51 +464,8 @@ export function getPipelineStatus(): PipelineStatus {
 }
 
 export async function seedBaselineArticles(): Promise<number> {
-  try {
-    const fs = await import('fs');
-    const jsonPath = 'D:/scraped_sites/ign-everything/articles-complete.json';
-    const raw = fs.readFileSync(jsonPath, 'utf-8');
-    const articlesData: any[] = JSON.parse(raw);
-
-    let inserted = 0;
-    const existing = await sqliteDb.select().from(articles);
-    const existingSlugs = new Set(existing.map((a: any) => a.slug));
-
-    for (const item of articlesData) {
-      const slug = item.slug || item.url?.split('/').filter(Boolean).pop() || `article-${Date.now()}`;
-      if (existingSlugs.has(slug)) continue;
-
-      const category = item.category || 'Gaming';
-      const imageUrl = item.imageUrl
-        ? item.imageUrl.startsWith('http')
-          ? `/api/v1/image-proxy?url=${encodeURIComponent(item.imageUrl)}`
-          : item.imageUrl
-        : deterministicIgnImage(slug);
-
-      await sqliteDb.insert(articles).values({
-        slug,
-        title: item.title,
-        originalUrl: item.url || '',
-        source: 'IGN India',
-        category,
-        excerpt: item.excerpt || '',
-        body: item.body || item.excerpt || '',
-        imageUrl,
-        score: item.score || null,
-        tags: JSON.stringify([category.toLowerCase()]),
-        aiGenerated: 0,
-        publishedAt: item.publishedAt || new Date().toISOString(),
-      } as any);
-      inserted++;
-    }
-
-    console.log(`Editorial worker: Seeded ${inserted} baseline articles into SQLite`);
-
-    return inserted;
-  } catch (err: any) {
-    console.warn(`Editorial worker: Baseline seed failed: ${err.message}`);
-    return 0;
-  }
+  // Legacy static JSON seed disabled — all articles are ingested live via AI editorial & real-time APIs.
+  return 0;
 }
 
 export { rewriteWithLLM };
