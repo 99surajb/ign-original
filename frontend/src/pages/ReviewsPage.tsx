@@ -204,8 +204,18 @@ export default function ReviewsPage() {
   const topHardware = pulse.hardwareReviews[0] || null;
   const topAnime = pulse.topAnime[0] || null;
 
+  const getGameImage = (g: any): string | null =>
+    g?.coverImageUrl || g?.backgroundImage || g?.imageUrl || g?.posterUrl || null;
+
+  const getGameScore = (g: any): number | null => {
+    if (typeof g?.metacriticScore === 'number' && g.metacriticScore > 0) return Math.round(g.metacriticScore);
+    if (typeof g?.rating === 'number' && g.rating > 5) return Math.round(g.rating);
+    if (typeof g?.rating === 'number' && g.rating > 0) return Math.round(g.rating * 20);
+    return null;
+  };
+
   const featuredGame = useMemo(() => {
-    const withImage = games.find((g) => Boolean(g.backgroundImage || g.imageUrl));
+    const withImage = games.find((g) => Boolean(getGameImage(g)));
     return withImage || games[0] || null;
   }, [games]);
 
@@ -515,7 +525,11 @@ export default function ReviewsPage() {
               alignItems: 'stretch',
             }}
           >
-            {featuredGame && (
+            {featuredGame && (() => {
+              const fgScore = getGameScore(featuredGame) || 95;
+              const fgTier = getTier(fgScore);
+              const fgImg = getGameImage(featuredGame) || FALLBACK_REVIEW_IMG;
+              return (
               <div
                 style={{
                   gridColumn: criticVideos.length > 0 ? 'span 2' : 'span 1',
@@ -531,7 +545,7 @@ export default function ReviewsPage() {
                 }}
               >
                 <img
-                  src={featuredGame.backgroundImage || featuredGame.imageUrl || FALLBACK_REVIEW_IMG}
+                  src={fgImg}
                   alt={featuredGame.title}
                   referrerPolicy="no-referrer"
                   onError={(e) => {
@@ -543,8 +557,8 @@ export default function ReviewsPage() {
                 <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(9,11,16,0.97) 18%, rgba(9,11,16,0.38) 65%, transparent 100%)' }} />
                 <div style={{ position: 'relative', padding: '22px', zIndex: 1 }}>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
-                    <span style={{ padding: '4px 10px', borderRadius: '6px', background: '#22c55e', color: '#052e16', fontSize: '11px', fontWeight: 900 }}>
-                      {featuredGame.rating || 95} {getTier(featuredGame.rating || 95).label}
+                    <span style={{ padding: '4px 10px', borderRadius: '6px', background: fgTier.color, color: '#052e16', fontSize: '11px', fontWeight: 900 }}>
+                      {fgScore} {fgTier.label}
                     </span>
                     <span style={{ fontSize: '11px', fontWeight: 700, color: 'rgba(255,255,255,0.75)' }}>
                       FEATURED CRITIC SPOTLIGHT
@@ -557,18 +571,18 @@ export default function ReviewsPage() {
                   {/* Dual-Lens Critic vs Audience Bar */}
                   <div style={{ maxWidth: '360px', marginBottom: '14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 800, color: '#e2e8f0', marginBottom: '4px' }}>
-                      <span>Critics: {featuredGame.rating || 95}%</span>
-                      <span>Audience: {Math.max(82, (featuredGame.rating || 94) - 3)}%</span>
+                      <span>Critics: {fgScore}%</span>
+                      <span>Audience: {Math.max(82, fgScore - 3)}%</span>
                     </div>
                     <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.16)', overflow: 'hidden' }}>
-                      <div style={{ width: `${Math.min(100, featuredGame.rating || 95)}%`, height: '100%', background: '#22c55e' }} />
+                      <div style={{ width: `${Math.min(100, fgScore)}%`, height: '100%', background: fgTier.color }} />
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => void generateStaffBrief(featuredGame.title, `${featuredGame.title} (${(featuredGame.genres || []).join(', ')}) — Critic Score: ${featuredGame.rating}/100.`)}
+                      onClick={() => void generateStaffBrief(featuredGame.title, `${featuredGame.title} (${(featuredGame.genres || []).join(', ')}) — Critic Score: ${fgScore}/100.`)}
                       style={{ padding: '8px 16px', borderRadius: '999px', border: 'none', background: 'var(--color-primary)', color: '#fff', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
                     >
                       ✦ TORN RING AI Brief
@@ -582,7 +596,8 @@ export default function ReviewsPage() {
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {criticVideos.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '14px', padding: '14px' }}>
@@ -628,25 +643,28 @@ export default function ReviewsPage() {
                 </h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: '16px', marginBottom: 'var(--space-6)' }}>
                   {games.map((g, idx) => {
-                    const tier = getTier(g.rating);
-                    const img = g.backgroundImage || g.imageUrl || FALLBACK_REVIEW_IMG;
+                    const score = getGameScore(g);
+                    const tier = getTier(score);
+                    const img = getGameImage(g);
                     return (
                       <div key={`${g.id}-${idx}`} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: '12px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                         <Link to={`/games/${g.slug}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                          <div style={{ position: 'relative', aspectRatio: '16/9', background: '#111' }}>
-                            <img
-                              src={img}
-                              alt={g.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                const t = e.currentTarget;
-                                if (t.src !== FALLBACK_REVIEW_IMG) t.src = FALLBACK_REVIEW_IMG;
-                              }}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                            />
+                          <div style={{ position: 'relative', aspectRatio: '16/9', background: 'linear-gradient(135deg, rgba(225,29,72,0.18), rgba(15,18,28,0.98))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            {img ? (
+                              <img
+                                src={img}
+                                alt={g.title}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
+                            ) : (
+                              <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 900, color: 'rgba(255,255,255,0.75)', padding: '0 16px', textAlign: 'center' }}>
+                                {g.title}
+                              </span>
+                            )}
                             <span style={{ position: 'absolute', bottom: '8px', left: '8px', padding: '3px 9px', borderRadius: '999px', background: 'rgba(10,10,15,0.9)', border: `2px solid ${tier.color}`, color: '#fff', fontSize: '11px', fontWeight: 900 }}>
-                              {g.rating || '—'} {tier.label}
+                              {score || '—'} {tier.label}
                             </span>
                           </div>
                         </Link>
@@ -659,7 +677,7 @@ export default function ReviewsPage() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => void generateStaffBrief(g.title, `${g.title} (${(g.genres || []).join(', ')}) — Critic Score: ${g.rating}/100.`)}
+                            onClick={() => void generateStaffBrief(g.title, `${g.title} (${(g.genres || []).join(', ')}) — Critic Score: ${score || 85}/100.`)}
                             style={{ marginTop: 'auto', padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(225,29,72,0.35)', background: 'rgba(225,29,72,0.1)', color: 'var(--text-primary)', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
                           >
                             ✦ TORN RING AI Brief
